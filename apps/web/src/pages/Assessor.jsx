@@ -15,15 +15,14 @@ import StatusPill from '../components/StatusPill'
 // Step 7-8 of the loop: the assessor reviews each submitted clip per NCS unit and
 // approves or rejects every item (criterion) it gives evidence for.
 //
-// TODO (Antigravity, NM): assessor polish. Scope: a candidate queue panel (name,
-// progress, pending count) in place of the <select>, a "pending only" filter,
-// keyboard shortcuts (A approve, R reject, J/K next/previous item) and the mobile
-// layout of .item rows. Logic and data stay as they are in this file and src/lib/review.js.
+// Candidate queue panel and "pending only" filter added 10 Dec. Still open: keyboard
+// shortcuts (A approve, R reject, J/K next/previous item).
 export default function Assessor() {
   const { user, claims } = useAuth()
   const [clips, setClips] = useState(null)
   const [profiles, setProfiles] = useState({})
   const [candidate, setCandidate] = useState('')
+  const [pendingOnly, setPendingOnly] = useState(false)
   const [error, setError] = useState('')
 
   const load = () => allSubmittedClips().then(setClips).catch((e) => setError(e.message))
@@ -53,8 +52,14 @@ export default function Assessor() {
   }
   if (!clips) return <main className="page"><p>{error || 'Loading…'}</p></main>
 
-  const counts = { pending: 0, approved: 0, rejected: 0 }
-  for (const c of mine) for (const i of reviewItems(c)) counts[itemDecision(c, i.criterionId)?.status || 'pending']++
+  const countFor = (list) => {
+    const n = { pending: 0, approved: 0, rejected: 0 }
+    for (const c of list) for (const i of reviewItems(c)) n[itemDecision(c, i.criterionId)?.status || 'pending']++
+    return n
+  }
+  const counts = countFor(mine)
+  const hasPending = (c) => reviewItems(c).some((i) => !itemDecision(c, i.criterionId))
+  const shown = pendingOnly ? mine.filter(hasPending) : mine
 
   return (
     <main className="page wide">
@@ -67,37 +72,54 @@ export default function Assessor() {
       </header>
 
       {candidates.length > 0 && (
-        <section className="card row wrap gap">
-          <label className="row gap">
-            Candidate
-            <select value={selected} onChange={(e) => setCandidate(e.target.value)}>
-              {candidates.map((u) => (
-                <option key={u} value={u}>{profiles[u]?.name || u.slice(0, 8)}</option>
-              ))}
-            </select>
-          </label>
-          {profile && (
-            <span className="muted small">
-              {profile.yearsExperience ?? '?'} yrs · writes in {LANGUAGE_NAMES[profile.language] || 'English'}
-            </span>
-          )}
-          <span className="small">
-            <b>{counts.pending}</b> to review · <b>{counts.approved}</b> approved · <b>{counts.rejected}</b> sent back
-          </span>
+        <section className="queue">
+          {candidates.map((u) => {
+            const p = profiles[u]
+            const n = countFor((clips || []).filter((c) => c.uid === u))
+            const total = n.pending + n.approved + n.rejected
+            return (
+              <button key={u} className={`queue-card ${u === selected ? 'on' : ''}`} onClick={() => setCandidate(u)}>
+                <span className="row gap">
+                  <b>{p?.name || u.slice(0, 8)}</b>
+                  {n.pending > 0 && <span className="pill pill-weak">{n.pending} to review</span>}
+                </span>
+                <span className="muted small">
+                  {p ? `${t(checklistFor(p.trade).trade.name, 'en').split(' (')[0]} · ${p.yearsExperience ?? '?'} yrs · ${LANGUAGE_NAMES[p.language] || 'English'}` : '…'}
+                </span>
+                <span className="meter queue-meter" aria-hidden="true">
+                  <span className="meter-covered" style={{ width: `${total ? (n.approved / total) * 100 : 0}%` }} />
+                  <span className="meter-rejected" style={{ width: `${total ? (n.rejected / total) * 100 : 0}%` }} />
+                </span>
+              </button>
+            )
+          })}
         </section>
       )}
 
+      {selected && (
+        <div className="row wrap gap">
+          <span className="small">
+            <b>{counts.pending}</b> to review · <b>{counts.approved}</b> approved · <b>{counts.rejected}</b> sent back
+          </span>
+          <label className="row gap small toggle">
+            <input type="checkbox" checked={pendingOnly} onChange={(e) => setPendingOnly(e.target.checked)} /> Pending only
+          </label>
+        </div>
+      )}
+
       {!mine.length && <p className="muted">No submitted portfolios yet.</p>}
+      {pendingOnly && mine.length > 0 && !shown.length && <p className="card">All clips for this candidate are reviewed. ✓</p>}
 
       {checklistFor(profile?.trade).units.map((u) => {
-        const unitClips = mine.filter((c) => c.unitId === u.id)
+        const unitAll = mine.filter((c) => c.unitId === u.id)
+        const unitClips = shown.filter((c) => c.unitId === u.id)
         if (!unitClips.length) return null
         const all = unitCriteria(u.id)
-        const done = all.filter((c) => isApproved(c.id, unitClips)).length
+        const done = all.filter((c) => isApproved(c.id, unitAll)).length
         return (
           <section key={u.id} className="card">
             <header className="row wrap gap">
-              <h2>{u.id} · {t(u.title, 'en')}</h2>
+              <h2><span className="unit-code">{u.id}</span> {t(u.title, 'en')}</h2>
               <div className="row gap">
                 <span className="small muted">{done}/{all.length} criteria approved</span>
                 {done > 0 && <Link className="btn btn-small" to={`/export/${selected}?unit=${u.id}`}>Unit PDF</Link>}
