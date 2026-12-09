@@ -1,5 +1,5 @@
-const LABELS = { covered: 'Covered', weak: 'Weak', missing: 'Missing', approved: 'Approved', rejected: 'Rejected' }
+import { statusText } from '../lib/ui-text'
 
-export default function StatusPill({ status }) {
-  return <span className={`pill pill-${status}`}>{LABELS[status] || status}</span>
+export default function StatusPill({ status, lang = 'en' }) {
+  return <span className={`pill pill-${status}`}>{statusText(status, lang)}</span>
 }
