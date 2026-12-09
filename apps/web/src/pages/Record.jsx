@@ -7,6 +7,7 @@ import { MAX_INLINE_BYTES, MAX_SECONDS, openCamera, startRecording, stopStream }
 import { cameraSupported, getCoarseLocation, inAppBrowser } from '../lib/integrity'
 import AnalysisView from '../components/AnalysisView'
 import './Demo.css'
+import { ui } from '../lib/ui-text'
 
 const fmt = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 
@@ -137,7 +138,7 @@ export default function Record({ profile }) {
 
   return (
     <main className="page record">
-      <Link to="/" className="muted">← Back</Link>
+      <Link to="/" className="muted">{ui('back', lang)}</Link>
       <section className="card">
         <p className="muted small">{criterion.id}</p>
         <h2>{instr.show}</h2>
@@ -149,7 +150,7 @@ export default function Record({ profile }) {
         {phase === 'recording' && (
           <>
             <div className="code-overlay">
-              <small>Say this code</small>
+              <small>{ui('sayCode', lang)}</small>
               <strong>{code}</strong>
             </div>
             <div className="rec-timer">● {fmt(secs)} / {fmt(MAX_SECONDS)}</div>
@@ -157,22 +158,22 @@ export default function Record({ profile }) {
         )}
       </div>
 
-      {phase === 'idle' && <button className="btn big" onClick={() => openPreview()}>Open camera</button>}
+      {phase === 'idle' && <button className="btn big" onClick={() => openPreview()}>{ui('openCamera', lang)}</button>}
       {phase === 'preview' && (
         <div className="row gap">
           <button className="btn big rec" onClick={begin} disabled={!takeReady}>
-            {takeReady ? '● Start' : 'Getting your code…'}
+            {takeReady ? ui('start', lang) : ui('gettingCode', lang)}
           </button>
           <button
             className="btn secondary"
             onClick={() => { const m = facing === 'environment' ? 'user' : 'environment'; setFacing(m); openPreview(m) }}
           >
-            Flip
+            {ui('flip', lang)}
           </button>
         </div>
       )}
-      {phase === 'recording' && <button className="btn big stop" onClick={() => recRef.current.stop()}>■ Stop</button>}
-      {phase === 'checking' && <p className="card">Checking your clip…</p>}
+      {phase === 'recording' && <button className="btn big stop" onClick={() => recRef.current.stop()}>{ui('stop', lang)}</button>}
+      {phase === 'checking' && <p className="card checking"><span className="spinner" aria-hidden="true" /> {ui('checking', lang)}</p>}
 
       {phase === 'result' && result && (
         <section className="card">
@@ -182,8 +183,8 @@ export default function Record({ profile }) {
           )}
           <AnalysisView analysis={result.analysis} />
           <div className="row gap">
-            <button className="btn secondary" onClick={() => { setResult(null); openPreview() }}>Re-take</button>
-            <button className="btn" onClick={() => nav('/')}>Done</button>
+            <button className="btn secondary" onClick={() => { setResult(null); openPreview() }}>{ui('retake', lang)}</button>
+            <button className="btn" onClick={() => nav('/')}>{ui('done', lang)}</button>
           </div>
         </section>
       )}
@@ -191,7 +192,7 @@ export default function Record({ profile }) {
       {phase === 'error' && (
         <section className="card warn-card">
           <p>{error}</p>
-          <button className="btn" onClick={() => openPreview()}>Try again</button>
+          <button className="btn" onClick={() => openPreview()}>{ui('tryAgain', lang)}</button>
         </section>
       )}
 
@@ -203,8 +204,8 @@ export default function Record({ profile }) {
           onDrop={(e) => { e.preventDefault(); setDrag(false); onUpload(e.dataTransfer.files?.[0]) }}
         >
           <span className="drop-icon">⬆</span>
-          <strong>Upload a video instead</strong>
-          <span className="muted small">Drop a file here or tap to choose. Uploaded videos are marked “not verified”.</span>
+          <strong>{ui('upload', lang)}</strong>
+          <span className="muted small">{ui('uploadHint', lang)}</span>
           <input type="file" accept="video/*" hidden onChange={(e) => onUpload(e.target.files?.[0])} />
         </label>
       )}
