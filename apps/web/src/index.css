@@ -107,3 +107,12 @@ header.row.top p { margin: 2px 0 0; }
 .steps small { display: block; color: var(--muted); font-size: .78rem; }
 .step-icon { font-size: 1.3rem; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+.queue { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; margin: 12px 0; }
+.queue-card { text-align: left; font: inherit; display: grid; gap: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; cursor: pointer; }
+.queue-card.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; background: #f2faf6; }
+.queue-card .row { justify-content: space-between; }
+.queue-meter { height: 6px; display: flex; }
+.meter-rejected { background: var(--bad); }
+.toggle { font-weight: 600; cursor: pointer; }
+.toggle input { width: 18px; height: 18px; }
+@media (max-width: 560px) { .item .row.top { flex-direction: column; } }
