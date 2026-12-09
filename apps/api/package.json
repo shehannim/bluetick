@@ -2,7 +2,7 @@
   "name": "@pos/api",
   "version": "1.0.0",
   "private": true,
-  "description": "Proof of Skill API: Gemini calls, spoken codes, hash checks, signed uploads, roles",
+  "description": "bluetick API: Gemini calls, spoken codes, hash checks, signed uploads, roles",
   "type": "module",
   "scripts": {
     "dev": "node --watch --env-file-if-exists=.env src/server.ts",

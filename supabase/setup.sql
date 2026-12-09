@@ -1,4 +1,4 @@
--- Proof of Skill: Supabase Storage setup (free plan).
+-- bluetick: Supabase Storage setup (free plan).
 -- The bucket is needed in every setup. With the API (apps/api) phones never talk to Supabase
 -- directly: the API uses the secret key, signed upload URLs and signed playback URLs, so the
 -- policies below matter only for the browser-only fallback (no VITE_API_URL).
