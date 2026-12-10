@@ -6,13 +6,31 @@ bluetick turns a worker's own work videos into an NVQ evidence portfolio for Rec
 
 It is a **pre-assessment tool, not a certification**. The assessor decides, and the portfolio feeds into the normal RPL process, which still includes the practical test and the interview.
 
-Built by team Division Zero for AI Kasthiram (GDG DevFest Sri Lanka 2026), Track 4: Future of Work. First trade: Cook, NVQ Level 4.
+Built by team Division Zero for AI Kasthiram (GDG DevFest Sri Lanka 2026), Track 4: Future of Work. Two trades so far, both NVQ Level 4: Cook and Electrician.
+
+| | |
+|---|---|
+| **Live app** | https://devision-zero.web.app (sign in with Google) |
+| **Demo video** | >> add link |
+| **Track** | Track 4: Future of Work |
+| **Google AI at the core** | Gemini API: Gemini 3.8 Flash (clip checks), Gemini 3.5 Flash-Lite (fallback), Gemini TTS (read-aloud), via a Google AI Studio key |
+
+## What works today
+
+- Google sign-in; Cook and Electrician (NVQ Level 4) in Sinhala, Tamil or English.
+- In-app recording with a server-issued spoken code, SHA-256 hash and a server re-hash after upload.
+- Upload of a saved video instead, always marked "Uploaded: not verified".
+- The Gemini clip check in a frozen JSON format (v1.0), with a Flash-Lite fallback when Flash is busy.
+- **Listen**: each task read aloud by Gemini TTS in the worker's language.
+- Coverage meter, assessor review per criterion with clickable timestamps, re-take requests in Sinhala or Tamil, and an RPL evidence portfolio PDF.
+
+**Not built yet:** the employer-letter check, the spoken knowledge check and the DS division lookup. Sinhala and Tamil text needs a native-speaker check. Portfolios go to our own assessor queue, not to VTA or NAITA.
 
 ## How it works
 
 1. **Set up.** The worker picks a language (Sinhala, Tamil or English) and confirms their experience.
 2. **The app asks for a clip.** A fixed rule picks the next missing criterion. Each prompt has a *show* part and a *why* part, in the worker's language.
-3. **The worker films in the app.** The camera opens in the page (no gallery picker). The server issues a 4-digit code, which appears on screen, and the worker says it aloud. The phone hashes the clip (SHA-256), uploads it, and the server checks the stored file has the same hash. The app keeps a coarse location (about 1 km) and the server time.
+3. **The worker films in the app.** The camera opens in the page, and a **Listen** button reads the task aloud. A saved video can be uploaded instead, marked "Uploaded: not verified". The server issues a 4-digit code, which appears on screen, and the worker says it aloud. The phone hashes the clip (SHA-256), uploads it, and the server checks the stored file has the same hash. The app keeps a coarse location (about 1 km) and the server time.
 4. **Instant feedback.** One Gemini call checks quality (light, work visible, code spoken) and maps the clip to the unit's criteria with timestamps. A weak clip can be re-taken on the spot.
 5. **Coverage meter.** Each unit shows covered, weak or missing.
 6. **Assessor review.** Clips are grouped by unit. Each clip shows its integrity badge (spoken code, coarse area, server time, SHA-256 with a "Check now" re-hash of the stored video) and clickable timestamps that seek the video. The assessor approves or rejects each criterion the clip gives evidence for. A rejection uses quick reasons with pre-written Sinhala and Tamil text (plus an optional note that Gemini translates); the assessor previews and edits the message before it goes to the worker as a re-take request, which sends them back to filming.
@@ -29,7 +47,6 @@ Phone browser: apps/web                 apps/api (Node 24 + Hono)               
 (React + Vite, Firebase Hosting)        Render free web service
 ────────────────────────────────        ──────────────────────────────            ─────────────────────
 Google sign-in ── Firebase ID token ──► verify with Admin SDK
-App Check ─────── X-Firebase-AppCheck ► verify with Admin SDK
 1 open camera ─── POST /v1/takes ─────► issue 4-digit code, start clock ────────► Firestore takes/
 2 film ≤ 2 min, say the code
 3 SHA-256 ─────── POST …/upload-url ──► one-time signed upload URL ─────────────► Supabase Storage
@@ -51,7 +68,7 @@ trust to a place the worker doesn't control:
 | Spoken code | random on the phone | issued and stored by the server, expires after 15 min |
 | Hash | computed on the phone and trusted | phone sends its hash first; server re-hashes the stored file and refuses a mismatch |
 | Time | Firestore server time on save | server time at code issue and at the check |
-| Gemini key | Firebase AI Logic in the browser | server-held AI Studio key, never shipped to phones |
+| Gemini key | key in the browser bundle | server-held AI Studio key, never shipped to phones |
 | Upload | phone writes to Supabase with its Firebase token | one-time signed URL for one path; can't overwrite |
 | Playback | Supabase RLS on a custom claim | API checks owner or assessor, then signs a short-lived URL |
 | Assessors | local script sets a claim | `POST /v1/admin/assessors`, for `ADMIN_EMAILS` only |
@@ -59,9 +76,9 @@ trust to a place the worker doesn't control:
 Clips saved through the API carry `serverVerified` and `serverChecks`. Firestore rules stop a browser
 from writing those fields, so the assessor can tell the two kinds apart.
 
-**Fallback.** Without `VITE_API_URL` the web app keeps the browser-only path (Firebase AI Logic and a
-direct Supabase upload). That keeps the demo alive if the API is down, and lets screens be built in
-Antigravity without running a server.
+**Fallback.** If Gemini 3.8 Flash is busy, the API retries with Gemini 3.5 Flash-Lite. The web app also
+has an optional browser-only path (Firebase AI Logic) for building screens without a server; it is not
+turned on in the live app.
 
 ### Where the backend runs, and why
 
@@ -84,13 +101,13 @@ only downloads the clip from Supabase, server to server.
 ```
 apps/
   web/                    React 19 + Vite (JavaScript, JSX), mobile-first
-    src/lib/api.js            API client: ID token + App Check headers, warm-up ping
+    src/lib/api.js            API client: ID token header, warm-up ping
     src/lib/evidence.js       one take: server path or browser fallback
     src/lib/recorder.js       MediaRecorder, 500 kbps, ≤ 2 min
     src/lib/review.js         assessor decisions per criterion
     src/pages/                SignIn, Setup, Home, Record, Assessor, Export
   api/                    Node 24 + Hono; TypeScript that Node runs directly
-    src/app.ts                CORS, body limit, App Check, Firebase ID token
+    src/app.ts                CORS, body limit, Firebase ID token
     src/routes/               takes (code, upload URL, analyze), clips (playback, re-take text), admin
     src/services/             Firebase Admin, Supabase Storage, Gemini (@google/genai)
     src/ports.ts              interfaces the routes use; tests swap in fakes
@@ -114,8 +131,8 @@ render.yaml               Render Blueprint for apps/api
 
 ### API
 
-Every `/v1` route needs `Authorization: Bearer <Firebase ID token>`. The App Check token goes in
-`X-Firebase-AppCheck`: a bad one is always refused, a missing one only when `APP_CHECK_ENFORCE=true`.
+Every `/v1` route needs `Authorization: Bearer <Firebase ID token>`. App Check support is in the
+code (`X-Firebase-AppCheck`, `APP_CHECK_ENFORCE`) but is not set up on the live app.
 Errors look like `{ "error": { "code", "message" } }`. Types: `packages/shared/src/api-contract.ts`.
 
 | Route | Who | What |
@@ -138,7 +155,7 @@ Needs Node 22.18+ (24 recommended, see `.nvmrc`), a Firebase project (Spark plan
 1. Create a project, add a **Web app**, copy its config.
 2. **Authentication** → enable **Google**. Add your Hosting domain under Authorized domains.
 3. **Firestore** → create database (production mode).
-4. **App Check** → register the web app with **reCAPTCHA v3** (create a v3 site key at google.com/recaptcha/admin). For local dev, copy the debug token the browser console prints and add it under App Check → Manage debug tokens.
+4. Optional, **App Check** → register the web app with **reCAPTCHA v3** (create a v3 site key at google.com/recaptcha/admin). For local dev, copy the debug token the browser console prints and add it under App Check → Manage debug tokens.
 5. **Project settings → Service accounts → Generate new private key.** That JSON is the API's `FIREBASE_SERVICE_ACCOUNT`. Never commit it.
 6. Browser-only fallback only: **AI Logic** → Get started → **Gemini Developer API**.
 
@@ -185,7 +202,7 @@ firebase use --add            # pick your project
 npm run deploy:web            # builds apps/web, deploys Hosting + Firestore rules
 ```
 
-Once the deployed app sends App Check tokens, set `APP_CHECK_ENFORCE=true` on Render.
+If you set up App Check, set `APP_CHECK_ENFORCE=true` on Render once the app sends its tokens.
 
 ### Checks
 
@@ -225,8 +242,14 @@ New in v1.0 (all additions, nothing renamed): `timeline`, `quality.continuity` (
 
 ## Prompt testing
 
-Prompt versions live in `packages/shared/src/prompt-versions/`, with notes and scores in `prompts/`. A hand-labelled
-test set of cooking clips scores every version: `npm run eval`. Setup, label format and the recording
+Prompt versions live in `packages/shared/src/prompt-versions/`, with notes and scores in `prompts/`. Hand-labelled
+public videos score every version: `npm run eval`. A new version is adopted only if it scores higher with no more false passes.
+
+| Test set | Result (prompt v3) |
+|---|---|
+| Cooking, 11 public videos | 43 of 47 checks passed (v2: 32 of 48) |
+| Electrician, 15 videos + 3 decoys | 12 of 13 tasks recognised, 3 of 3 decoys rejected, 0 false passes |
+ Setup, label format and the recording
 guide: [eval/README.md](eval/README.md).
 
 ## Safeguards
@@ -243,14 +266,24 @@ guide: [eval/README.md](eval/README.md).
 
 ## Roadmap
 
-GPS work diary, real submission to VTA or NAITA, Domestic Housekeeping and other trades, a native Android app with Play Integrity, and a Live API recording coach.
+A pilot with one VTA or NAITA centre, GPS work diary, real submission to VTA or NAITA, Domestic Housekeeping and other trades, a native Android app with Play Integrity, and a Live API recording coach.
 
 ## Google AI used
 
-- **Gemini API** (Gemini Developer API via `@google/genai`): video understanding with structured JSON output, called by the API with a server-held key. The browser-only fallback reaches the same model through **Firebase AI Logic**.
-- **Google AI Studio**: API key and prompt tuning.
-- **Firebase**: Authentication, Cloud Firestore, App Check, Hosting, and the Admin SDK for token checks and roles.
-- **Google Antigravity**: used to build parts of the web app.
+- **Gemini 3.8 Flash** (Gemini API via `@google/genai`): watches and listens to each clip and maps it to the trade's criteria, with structured JSON output. Called only by our API, with a server-held key.
+- **Gemini 3.5 Flash-Lite**: fallback when Flash is busy, so the worker isn't asked to film again.
+- **Gemini** (text): translates an assessor's rejection note into Sinhala or Tamil; the assessor checks it before sending.
+- **Gemini TTS** (`gemini-3.8-flash-lite-tts`): reads each task aloud in Sinhala, Tamil or English.
+- **Google AI Studio**: API key and prompt testing.
+- Not AI, but Google: **Firebase** Authentication, Cloud Firestore, Hosting, and the Admin SDK for token checks and roles.
+
+## AI tools used to build it
+
+- **Google Antigravity** (with Gemini models): our UI/UX teammate built the design system, responsive layouts, onboarding flow and UI copy in it.
+- **Gemini**: used to score our prompt versions against the labelled test sets.
+- The full list of AI tools we used, and how, is in our submission form.
+
+The team reviewed every checklist line against the official standard and tested every feature on real phones.
 
 ## License
 
