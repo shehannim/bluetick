@@ -156,7 +156,7 @@ export default function Demo({ profile }) {
         </div>
       </header>
 
-      <h1 className="demo-title">Proof of Skill <span>live check</span></h1>
+      <h1 className="demo-title">bluetick <span>live check</span></h1>
       <p className="muted">
         {t(checklistFor(trade).trade.name, 'en')} · NVQ Level {checklistFor(trade).trade.nvq_level}. Pick a task, drop a clip, and Gemini maps
         what it sees to the National Competency Standard.

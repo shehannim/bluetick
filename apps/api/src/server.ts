@@ -30,7 +30,7 @@ const app = createApp(
 )
 
 const server = serve({ fetch: app.fetch, port: env.PORT }, (info) => {
-  console.log(`Proof of Skill API on :${info.port} (Gemini ${env.USE_SAMPLE_ANALYSIS ? 'sample mode' : env.GEMINI_MODEL})`)
+  console.log(`bluetick API on :${info.port} (Gemini ${env.USE_SAMPLE_ANALYSIS ? 'sample mode' : env.GEMINI_MODEL})`)
 })
 
 // Render sends SIGTERM on deploy; let in-flight Gemini calls finish.
