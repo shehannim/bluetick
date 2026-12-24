@@ -3,6 +3,7 @@
 import clipAnalysisV1 from './prompt-versions/clip-analysis-v1.ts'
 import clipAnalysisV2 from './prompt-versions/clip-analysis-v2.ts'
 import clipAnalysisV3 from './prompt-versions/clip-analysis-v3.ts'
+import clipAnalysisV4 from './prompt-versions/clip-analysis-v4.ts'
 import { instructionFor, t } from './checklist-core.ts'
 import { checklistFor } from './checklist.ts'
 import type { Checklist, Criterion, Lang } from './types.ts'
@@ -23,6 +24,7 @@ export const CLIP_PROMPTS: Record<string, (args: ClipPromptArgs) => string> = {
   'clip-analysis-v1': clipAnalysisV1,
   'clip-analysis-v2': clipAnalysisV2,
   'clip-analysis-v3': clipAnalysisV3,
+  'clip-analysis-v4': clipAnalysisV4,
 }
 
 export const PROMPT_VERSION = 'clip-analysis-v3'

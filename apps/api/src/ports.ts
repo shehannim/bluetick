@@ -35,6 +35,9 @@ export interface Take {
   mimeType?: string
   durationSec?: number
   storagePath?: string
+  /** Uploads only: hash of the copy without hidden details, and the rough place read before they were removed. */
+  cleanSha256?: string
+  hiddenPlace?: GpsArea | null
   clipDocId?: string
   error?: string
 }
@@ -51,7 +54,10 @@ export interface ClipRecord {
   mimeType: string
   sizeBytes: number
   durationSec: number
+  /** Hash of the stored file. */
   sha256: string
+  /** Uploads: hash of the file the phone sent, before the server removed its hidden details. */
+  originalSha256: string | null
   spokenCode: string
   gpsArea: GpsArea | null
   source: 'in-app' | 'upload'
@@ -82,6 +88,8 @@ export interface ClipStorage {
   createUploadUrl(path: string): Promise<string>
   /** The stored bytes, or null if nothing was uploaded. */
   download(path: string): Promise<Uint8Array | null>
+  /** Overwrites a stored clip. Only the server can. */
+  replace(path: string, bytes: Uint8Array, mimeType: string): Promise<void>
   createPlaybackUrl(path: string, ttlSeconds: number): Promise<string>
 }
 

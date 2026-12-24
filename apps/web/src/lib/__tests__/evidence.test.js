@@ -7,7 +7,7 @@ vi.mock('../clips', () => ({ saveClip: vi.fn() }))
 vi.mock('../gemini', () => ({ analyzeClip: vi.fn() }))
 vi.mock('../supabase', () => ({ playbackUrl: vi.fn() }))
 
-const { checkAndSave, playbackUrlFor, startTake, takeUsable } = await import('../evidence')
+const { checkAndSave, playbackLinkFor, playbackUrlFor, startTake, takeUsable } = await import('../evidence')
 
 const criterion = { id: 'M01.E1.PC1', unitId: 'M01' }
 
@@ -65,8 +65,10 @@ describe('checkAndSave through the API', () => {
   })
 
   test('playback URLs come from the API', async () => {
-    api.mockResolvedValueOnce({ url: 'https://play' })
-    expect(await playbackUrlFor({ docId: 'c1', storagePath: 'p' })).toBe('https://play')
+    api.mockResolvedValue({ url: 'https://play', expiresInSec: 300 })
+    const clip = { docId: 'c1', storagePath: 'p' }
+    expect(await playbackLinkFor(clip)).toEqual({ url: 'https://play', expiresInSec: 300 })
+    expect(await playbackUrlFor(clip)).toBe('https://play')
     expect(api).toHaveBeenCalledWith('/clips/c1/playback')
   })
 })

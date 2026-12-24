@@ -1,3 +1,4 @@
+import { isManipulated } from '@pos/shared/analysis'
 import Icon from './Icon'
 
 // Wording is deliberate: the hash shows the file is unchanged since recording, not that it is real.
@@ -26,7 +27,15 @@ export default function IntegrityBadge({ clip, hashCheck = null, onCheckHash = n
     return (
       <div className="banner danger">
         <Icon name="alert" size={20} />
-        <div className="body"><strong>Uploaded: not verified</strong></div>
+        <div className="body">
+          <strong>Uploaded: not verified</strong>
+          {clip.originalSha256 && (
+            <ul className="lines compact small">
+              <Fact>Area saved in the video file: {clip.gpsArea?.label ? `${clip.gpsArea.label} (${clip.gpsArea.precision || 'coarse'})` : 'none'}</Fact>
+              <Fact>The server removed the exact place and phone details from the file</Fact>
+            </ul>
+          )}
+        </div>
       </div>
     )
   }
@@ -36,7 +45,8 @@ export default function IntegrityBadge({ clip, hashCheck = null, onCheckHash = n
   const sc = clip.serverChecks
   const cut = q.continuity === 'cut_suspected'
   // Any failed check turns the whole badge amber so it can't be skimmed past as "all good".
-  const failed = !q.spoken_code_match || cut || (sc && (!sc.hashMatches || !sc.withinTimeWindow)) || hashCheck === 'changed'
+  const flagged = isManipulated(clip.analysis)
+  const failed = !q.spoken_code_match || cut || flagged || !sc || !sc.hashMatches || !sc.withinTimeWindow || hashCheck === 'changed'
 
   return (
     <div className={`banner ${failed ? 'warning' : 'success'}`}>
@@ -49,8 +59,10 @@ export default function IntegrityBadge({ clip, hashCheck = null, onCheckHash = n
             {q.spoken_code_match ? 'heard' : `not heard${q.spoken_code_heard ? ` (heard ${q.spoken_code_heard})` : ''}`}
           </Fact>
           <Fact>Area: {clip.gpsArea?.label ? `${clip.gpsArea.label} (${clip.gpsArea.precision || 'coarse'})` : 'not shared'}</Fact>
+          {flagged && <Fact ok={false}>Gemini flagged speech or text aimed at the review</Fact>}
           {cut && <Fact ok={false}>Gemini suspects a cut in the video</Fact>}
           <Fact><span className="num">Server time: {when}, length {fmtDuration(clip.durationSec)}</span></Fact>
+          {!sc && <Fact ok={false}>Not checked by the server: the AI result was saved by the worker's browser</Fact>}
           {sc && <Fact ok>Code issued by the server</Fact>}
           {sc && <Fact ok={Boolean(sc.hashMatches)}>{sc.hashMatches ? "Stored file matches the phone's hash" : 'Hash differs'}</Fact>}
           {sc && (

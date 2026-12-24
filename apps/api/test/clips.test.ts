@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
-import { filmable } from './helpers.ts'
+import { filmable, fixture } from './helpers.ts'
 import { setup, sha256 } from './fakes.ts'
 
 async function savedClip(t: ReturnType<typeof setup>) {
-  const bytes = new TextEncoder().encode('clip')
+  const bytes = fixture('chrome.mp4')
   const start = await t.call('POST', '/v1/takes', { as: 'worker', body: { criterionId: filmable.id } })
   const up = await t.call('POST', `/v1/takes/${start.json.takeId}/upload-url`, {
     as: 'worker',
-    body: { sha256: sha256(bytes), sizeBytes: 4, mimeType: 'video/mp4', durationSec: 10 },
+    body: { sha256: sha256(bytes), sizeBytes: bytes.byteLength, mimeType: 'video/mp4', durationSec: 10 },
   })
   t.objects.set(up.json.storagePath, bytes)
   return (await t.call('POST', `/v1/takes/${start.json.takeId}/analyze`, { as: 'worker', body: {} })).json.clipDocId as string
@@ -20,7 +20,7 @@ describe('GET /v1/clips/:id/playback', () => {
     const id = await savedClip(t)
     const own = await t.call('GET', `/v1/clips/${id}/playback`, { as: 'worker' })
     assert.equal(own.status, 200)
-    assert.match(own.json.url, /ttl=600$/)
+    assert.match(own.json.url, /ttl=300$/)
     assert.equal((await t.call('GET', `/v1/clips/${id}/playback`, { as: 'assessor' })).status, 200)
     assert.equal((await t.call('GET', `/v1/clips/${id}/playback`, { as: 'other' })).status, 404)
   })
@@ -87,6 +87,24 @@ describe('app basics', () => {
       (await strict.call('POST', '/v1/takes', { as: 'worker', body, headers: { 'X-Firebase-AppCheck': 'good-app-check' } })).status,
       201,
     )
+  })
+
+  test('App Check: when enforced it covers every route, reading aloud included', async () => {
+    const strict = setup({ appCheckEnforce: true })
+    const routes = [
+      ['GET', `/v1/speak?c=${filmable.id}&lang=si`],
+      ['GET', '/v1/clips/x/playback'],
+      ['POST', '/v1/takes/x/upload-url'],
+      ['POST', '/v1/takes/x/analyze'],
+      ['POST', '/v1/retake-message'],
+      ['POST', '/v1/admin/assessors'],
+    ] as const
+    for (const [method, path] of routes) {
+      const res = await strict.call(method, path, { as: 'assessor', body: method === 'POST' ? {} : undefined })
+      assert.equal(res.json.error.code, 'app_check_failed', path)
+    }
+    const spoken = await strict.call('GET', `/v1/speak?c=${filmable.id}&lang=ta`, { as: 'worker', headers: { 'X-Firebase-AppCheck': 'good-app-check' } })
+    assert.equal(spoken.status, 200)
   })
 
   test('large bodies are refused (video never goes through the API)', async () => {

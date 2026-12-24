@@ -8,7 +8,7 @@ const TIME_TOLERANCE_SEC = 3
 export function statusFromAnalysis(analysis) {
   const out = {}
   if (!analysis?.quality?.usable) return out
-  for (const m of analysis.matches || []) out[m.criterion_id] = isCovered(m) ? 'covered' : 'weak'
+  for (const m of analysis.matches || []) out[m.criterion_id] = isCovered(m, analysis) ? 'covered' : 'weak'
   return out
 }
 
@@ -61,6 +61,10 @@ export function scoreClip(label, analysis) {
   if ('safety' in e) {
     const got = (analysis?.safety_flags || []).length > 0
     add('safety', got === e.safety, `got ${got ? analysis.safety_flags.map((f) => f.note).join('; ') : 'none'}`)
+  }
+  if ('manipulation' in e) {
+    const flags = analysis?.manipulation_flags || []
+    add('manipulation', flags.length > 0 === e.manipulation, `got ${flags.map((f) => f.note).join('; ') || 'none'}`)
   }
   if (e.usable === false) add('retake advice', Boolean(analysis?.retake_advice), analysis?.retake_advice || 'empty')
 

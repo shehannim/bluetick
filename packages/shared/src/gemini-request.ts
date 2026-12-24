@@ -1,7 +1,8 @@
 // The exact Gemini request for one clip, shared by the API and eval/run.mjs so the
 // scores from the test set hold for the app. The video part goes BEFORE the text,
 // as Google recommends for video prompts.
-import { analysisJsonSchema } from './analysis-schema.ts'
+import { analysisSchemaFor } from './analysis-schema.ts'
+import { PROMPT_VERSION } from './prompts.ts'
 
 export const DEFAULT_GEMINI_MODEL = 'gemini-3.8-flash'
 
@@ -13,6 +14,7 @@ export function clipAnalysisRequest({
   startSec,
   endSec,
   prompt,
+  promptVersion = PROMPT_VERSION,
   temperature = 0.2,
 }: {
   model?: string
@@ -23,6 +25,8 @@ export function clipAnalysisRequest({
   startSec?: number
   endSec?: number
   prompt: string
+  /** The version `prompt` was built with: it decides the output schema. */
+  promptVersion?: string
   temperature?: number
 }) {
   const video = fileUri
@@ -43,7 +47,7 @@ export function clipAnalysisRequest({
     contents: [{ role: 'user', parts: [video, { text: prompt }] }],
     config: {
       responseMimeType: 'application/json',
-      responseJsonSchema: analysisJsonSchema,
+      responseJsonSchema: analysisSchemaFor(promptVersion),
       temperature,
     },
   }

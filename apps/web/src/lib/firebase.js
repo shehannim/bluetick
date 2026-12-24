@@ -1,7 +1,7 @@
 import { initializeApp } from 'firebase/app'
 import { getAuth, GoogleAuthProvider } from 'firebase/auth'
 import { getFirestore } from 'firebase/firestore'
-import { initializeAppCheck, ReCaptchaV3Provider } from 'firebase/app-check'
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check'
 import { getAI, GoogleAIBackend } from 'firebase/ai'
 
 const config = {
@@ -21,9 +21,9 @@ export const app = initializeApp(firebaseConfigured ? config : { apiKey: 'demo',
 // In dev the SDK prints a debug token in the console: register it in Firebase console > App Check.
 if (import.meta.env.DEV) self.FIREBASE_APPCHECK_DEBUG_TOKEN = true
 export const appCheck =
-  firebaseConfigured && import.meta.env.VITE_RECAPTCHA_V3_SITE_KEY
+  firebaseConfigured && import.meta.env.VITE_RECAPTCHA_SITE_KEY
     ? initializeAppCheck(app, {
-        provider: new ReCaptchaV3Provider(import.meta.env.VITE_RECAPTCHA_V3_SITE_KEY),
+        provider: new ReCaptchaEnterpriseProvider(import.meta.env.VITE_RECAPTCHA_SITE_KEY),
         isTokenAutoRefreshEnabled: true,
       })
     : null

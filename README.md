@@ -19,7 +19,7 @@ Built by team Division Zero for AI Kasthiram (GDG DevFest Sri Lanka 2026), Track
 
 - Google sign-in; Cook and Electrician (NVQ Level 4) in Sinhala, Tamil or English.
 - In-app recording with a server-issued spoken code, SHA-256 hash and a server re-hash after upload.
-- Upload of a saved video instead, always marked "Uploaded: not verified".
+- Candidates can only film in the app. Saved videos are refused, except from assessors and admins on the demo page (`/demo?dev=1`).
 - The Gemini clip check in a frozen JSON format (v1.0), with a Flash-Lite fallback when Flash is busy.
 - **Listen**: each task read aloud by Gemini TTS in the worker's language.
 - Coverage meter, assessor review per criterion with clickable timestamps, re-take requests in Sinhala or Tamil, and an RPL evidence portfolio PDF.
@@ -30,7 +30,7 @@ Built by team Division Zero for AI Kasthiram (GDG DevFest Sri Lanka 2026), Track
 
 1. **Set up.** The worker picks a language (Sinhala, Tamil or English) and confirms their experience.
 2. **The app asks for a clip.** A fixed rule picks the next missing criterion. Each prompt has a *show* part and a *why* part, in the worker's language.
-3. **The worker films in the app.** The camera opens in the page, and a **Listen** button reads the task aloud. A saved video can be uploaded instead, marked "Uploaded: not verified". The server issues a 4-digit code, which appears on screen, and the worker says it aloud. The phone hashes the clip (SHA-256), uploads it, and the server checks the stored file has the same hash. The app keeps a coarse location (about 1 km) and the server time.
+3. **The worker films in the app.** The camera opens in the page, and a **Listen** button reads the task aloud. Saved videos are not accepted. The server issues a 4-digit code, which appears on screen, and the worker says it aloud. The phone hashes the clip (SHA-256), uploads it, and the server checks the stored file has the same hash. The app keeps a coarse location (about 1 km) and the server time.
 4. **Instant feedback.** One Gemini call checks quality (light, work visible, code spoken) and maps the clip to the unit's criteria with timestamps. A weak clip can be re-taken on the spot.
 5. **Coverage meter.** Each unit shows covered, weak or missing.
 6. **Assessor review.** Clips are grouped by unit. Each clip shows its integrity badge (spoken code, coarse area, server time, SHA-256 with a "Check now" re-hash of the stored video) and clickable timestamps that seek the video. The assessor approves or rejects each criterion the clip gives evidence for. A rejection uses quick reasons with pre-written Sinhala and Tamil text (plus an optional note that Gemini translates); the assessor previews and edits the message before it goes to the worker as a re-take request, which sends them back to filming.
@@ -67,10 +67,12 @@ trust to a place the worker doesn't control:
 |---|---|---|
 | Spoken code | random on the phone | issued and stored by the server, expires after 15 min |
 | Hash | computed on the phone and trusted | phone sends its hash first; server re-hashes the stored file and refuses a mismatch |
+| File type and length | whatever the phone says | read from the stored file itself; anything that isn't a video is refused before Gemini |
+| Hidden details in uploads | stored and sent to Gemini as they are | the exact place, phone model and date are removed; only a rough area (about 1 km) is kept, with the hashes from before and after |
 | Time | Firestore server time on save | server time at code issue and at the check |
 | Gemini key | key in the browser bundle | server-held AI Studio key, never shipped to phones |
 | Upload | phone writes to Supabase with its Firebase token | one-time signed URL for one path; can't overwrite |
-| Playback | Supabase RLS on a custom claim | API checks owner or assessor, then signs a short-lived URL |
+| Playback | Supabase RLS on a custom claim | API checks owner or assessor, then signs a URL that works for 5 minutes; the assessor page renews it |
 | Assessors | local script sets a claim | `POST /v1/admin/assessors`, for `ADMIN_EMAILS` only |
 
 Clips saved through the API carry `serverVerified` and `serverChecks`. Firestore rules stop a browser
@@ -155,7 +157,7 @@ Needs Node 22.18+ (24 recommended, see `.nvmrc`), a Firebase project (Spark plan
 1. Create a project, add a **Web app**, copy its config.
 2. **Authentication** → enable **Google**. Add your Hosting domain under Authorized domains.
 3. **Firestore** → create database (production mode).
-4. Optional, **App Check** → register the web app with **reCAPTCHA v3** (create a v3 site key at google.com/recaptcha/admin). For local dev, copy the debug token the browser console prints and add it under App Check → Manage debug tokens.
+4. Optional, **App Check**: see [Turn on App Check](#6-turn-on-app-check) below, after the first deploy.
 5. **Project settings → Service accounts → Generate new private key.** That JSON is the API's `FIREBASE_SERVICE_ACCOUNT`. Never commit it.
 6. Browser-only fallback only: **AI Logic** → Get started → **Gemini Developer API**.
 
@@ -202,13 +204,33 @@ firebase use --add            # pick your project
 npm run deploy:web            # builds apps/web, deploys Hosting + Firestore rules
 ```
 
-If you set up App Check, set `APP_CHECK_ENFORCE=true` on Render once the app sends its tokens.
+### 6. Turn on App Check
+
+App Check refuses calls that don't come from our web app. Do it in this order: enforcing before the
+live app sends tokens locks everyone out.
+
+1. **Make a key.** Google Cloud console → reCAPTCHA (Fraud Defense), same project as Firebase → create a **Web** key
+   for the Hosting domains. Leave the checkbox test off, and don't add `localhost`. No billing needed.
+2. **Register the app.** Firebase console → Security → App Check → Apps → the web app → reCAPTCHA → paste the key.
+   Set the token lifetime to **1 day**: each new token uses one of the 10,000 free checks a month, and when they
+   run out nobody gets a token until the next month.
+3. **Send tokens.** Put the key in `apps/web/.env.production` as `VITE_RECAPTCHA_SITE_KEY` and deploy the web app. It is
+   public, so it can be committed. Nothing is refused yet.
+4. **Check.** Use the live app: calls to the API should carry an `X-Firebase-AppCheck` header (browser dev tools →
+   Network), and App Check → APIs should show Firestore requests as verified.
+5. **Enforce on the API.** Set `APP_CHECK_ENFORCE` to `"true"` in `render.yaml`.
+6. **Enforce on Firestore.** App Check → APIs → Cloud Firestore → Enforce. The browser reads Firestore directly, so
+   the API setting doesn't cover it. After this, local dev also needs `VITE_RECAPTCHA_SITE_KEY` in `apps/web/.env.local` and a debug token:
+   copy the one the browser console prints and add it under App Check → Apps → Manage debug tokens.
+
+To undo, reverse steps 5 and 6.
 
 ### Checks
 
 ```bash
 npm run check   # lint (oxlint) + typecheck (tsc) + all tests + web build
 npm test        # shared and api (node:test), web (Vitest), eval scorer
+npm run test:rules   # Firestore rules against a local emulator (needs Java 25+)
 ```
 
 CI (`.github/workflows/ci.yml`) runs the same checks on every PR and deploys `main` to Hosting once the
@@ -217,13 +239,13 @@ pings the API every 10 minutes while the `API_URL` repository variable is set.
 
 ## Gemini output format
 
-**v1.0, frozen 9 Dec 2026 at noon (Colombo).** Schema: `packages/shared/src/analysis-schema.ts` (plain
+**v1.1. v1.0 was frozen 9 Dec 2026 at noon (Colombo); v1.1 only adds `manipulation_flags`.** Schema: `packages/shared/src/analysis-schema.ts` (plain
 JSON Schema, sent as `responseJsonSchema`). Sample: `packages/shared/src/data/sample-analysis.json`. Every
 response passes through `normaliseAnalysis` in `packages/shared/src/analysis.ts` before it is stored.
 
 ```json
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "timeline": [{ "start": "00:08", "end": "00:41", "action": "Cuts carrot into julienne with a claw grip." }],
   "quality": { "lighting": "ok", "work_visible": true, "audio_clear": true,
                "spoken_code_heard": "4821", "spoken_code_match": true,
@@ -232,6 +254,7 @@ response passes through `normaliseAnalysis` in `packages/shared/src/analysis.ts`
                 "start": "00:08", "end": "00:41", "evidence": "Claw grip, even julienne and brunoise." }],
   "gaps": [{ "criterion_id": "M08.E2.PC1", "missing": "at least three named cuts" }],
   "safety_flags": [],
+  "manipulation_flags": [],
   "why_explanation": { "present": true, "start": "00:42", "end": "00:58", "summary": "…" },
   "retake_advice": "", "next_tip": "…", "summary": "…"
 }
@@ -239,6 +262,9 @@ response passes through `normaliseAnalysis` in `packages/shared/src/analysis.ts`
 
 New in v1.0 (all additions, nothing renamed): `timeline`, `quality.continuity` (`continuous` or
 `cut_suspected`), `gaps`, `safety_flags`. `spoken_code_match` is now computed in code from the heard digits.
+
+New in v1.1: `manipulation_flags`, speech or text in the clip that tries to influence the review. Prompt v4 asks for
+it; older prompts leave it empty. A flagged clip can't count as covered until an assessor approves it.
 
 ## Prompt testing
 
@@ -254,11 +280,11 @@ guide: [eval/README.md](eval/README.md).
 
 ## Safeguards
 
-- **Recording in the app is the verified path.** Workers can also upload a saved video from the Record screen. Uploads carry no spoken code, are always labelled **"Uploaded: not verified"**, and Firestore rules stop them claiming otherwise.
+- **Candidates must film in the app.** The Record screen has no upload, and the server and Firestore rules refuse one from a candidate. The team's demo page can upload a saved video from an assessor or admin account; it carries no spoken code and is always labelled **"Uploaded: not verified"**. A server can't prove a file came from a live camera, so the spoken code, the continuity check and the assessor still matter.
 - **The hash shows a clip is unchanged since it was recorded in the app.** It does not prove the clip is real, and the app never says it does.
 - **Location is coarse.** Coordinates are rounded to about 1 km and exact coordinates are never stored or shown.
 - **Server checks.** With the API, the server issues the spoken code, re-hashes the stored file against the phone's hash before Gemini sees it, and records how long after the code the clip was checked. A clip that changed in between is refused.
-- **Write-once integrity fields.** Firestore rules block changes to the hash, code, time, location and source after a clip is saved, and stop a browser from setting the server-check fields. Assessors can only write their decision.
+- **Saved clips are locked.** After a clip is saved, Firestore rules let the worker change only its status, from draft to submitted. The AI result, criterion and integrity fields can't be edited, a browser can't set the server-check fields, and nobody can create an already approved clip. Assessors can only write their decision. A clip saved without the API is shown to the assessor as "Not checked by the server".
 - **Secrets stay on the server.** The Gemini key, the Firebase service account and the Supabase secret key live only in the API's environment.
 - **Humans decide.** Gemini's output is advice to the assessor. Every approve or reject is a human action.
 - **Private video.** Clips sit in a private bucket; only the worker and assessors can play them.

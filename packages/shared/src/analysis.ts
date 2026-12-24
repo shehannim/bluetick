@@ -78,6 +78,7 @@ export function normaliseAnalysis(raw: unknown, { spokenCode, criterionIds, dura
   a.timeline = (a.timeline || []).map((x: Raw) => span(x))
   a.gaps = (a.gaps || []).filter((g: Raw) => g?.missing && (!known || known.has(g.criterion_id)))
   a.safety_flags = (a.safety_flags || []).map((f: Raw) => ({ ...f, start: time(f.start) }))
+  a.manipulation_flags = (a.manipulation_flags || []).filter((f: Raw) => f?.note).map((f: Raw) => ({ ...f, start: time(f.start) }))
   a.why_explanation = a.why_explanation?.present ? span(a.why_explanation) : { present: false }
   for (const k of ['retake_advice', 'next_tip', 'summary']) a[k] = typeof a[k] === 'string' ? a[k] : ''
   if (!q.usable && !a.retake_advice) a.retake_advice = 'Please record this again so the work is clearly visible.'
@@ -88,5 +89,12 @@ export function normaliseAnalysis(raw: unknown, { spokenCode, criterionIds, dura
 
 const rank = (m: AnalysisMatch) => (m.strength === 'strong' ? 1 : 0) + m.confidence
 
-/** The fixed coverage rule for one match (see apps/web/src/lib/coverage.js). */
-export const isCovered = (m: Pick<AnalysisMatch, 'strength' | 'confidence'>) => m.strength === 'strong' && m.confidence >= STRONG_CONFIDENCE
+/** Gemini reported speech or text in the clip that tries to influence the review. */
+export const isManipulated = (a?: Partial<Pick<Analysis, 'manipulation_flags'>> | null): boolean => Boolean(a?.manipulation_flags?.length)
+
+/**
+ * The fixed coverage rule for one match, used by apps/web/src/lib/coverage.js and eval/score.mjs.
+ * A flagged clip is never covered on Gemini's word alone: only an assessor's approval can do that.
+ */
+export const isCovered = (m: Pick<AnalysisMatch, 'strength' | 'confidence'>, analysis?: Partial<Pick<Analysis, 'manipulation_flags'>> | null) =>
+  m.strength === 'strong' && m.confidence >= STRONG_CONFIDENCE && !isManipulated(analysis)

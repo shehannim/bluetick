@@ -3,10 +3,12 @@ import { Link, useParams } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { decideItem, getProfile, submittedClipsFor } from '../lib/clips'
 import { playbackUrlFor } from '../lib/evidence'
+import { usePlaybackLink } from '../lib/usePlaybackLink'
 import { composeRetake, LANGUAGE_NAMES } from '../lib/gemini'
 import { checklistFor, findUnit, t } from '../lib/checklist'
 import { toSeconds } from '../lib/coverage'
 import { sha256Hex } from '../lib/integrity'
+import { isManipulated } from '@pos/shared/analysis'
 import { englishReason, itemDecision, REJECT_REASONS, reviewItems, rollup } from '../lib/review'
 import { candidateRef, firstChar, fmtDay, itemCounts, tsMillis } from '../lib/assessor'
 import AnalysisView from '../components/AnalysisView'
@@ -32,11 +34,9 @@ export default function AssessorCandidate({ preview = null }) {
   const [profile, setProfile] = useState(preview?.profile)
   const [activeKey, setActiveKey] = useState('')
   const [error, setError] = useState('')
-  const [urls, setUrls] = useState({})
   const [hashes, setHashes] = useState({}) // docId -> 'checking' | 'match' | 'changed' | 'error'
   const [composer, setComposer] = useState(null) // { key, mode: 'reject' | 'preview', codes, note, message, method }
   const [busy, setBusy] = useState(false)
-  const videoRef = useRef(null)
   const cardRefs = useRef({})
   const threadRef = useRef(null)
 
@@ -70,15 +70,7 @@ export default function AssessorCandidate({ preview = null }) {
   const decidedHere = clip ? items.filter((i) => itemDecision(clip, i.criterionId)).length : 0
   const approvedItem = { status: 'approved', reason: '', reasonCodes: [], workerMessage: '', workerLanguage: language }
 
-  // Video for the selected clip.
-  useEffect(() => {
-    if (!clip || urls[clip.docId] !== undefined) return
-    if (clip.videoUrl) return setUrls((u) => ({ ...u, [clip.docId]: clip.videoUrl })) // preview stand-in
-    playbackUrlFor(clip)
-      .then((url) => setUrls((u) => ({ ...u, [clip.docId]: url })))
-      .catch(() => setUrls((u) => ({ ...u, [clip.docId]: null })))
-  }, [clip?.docId]) // eslint-disable-line react-hooks/exhaustive-deps
-  const url = clip ? urls[clip.docId] : null
+  const { url, seek, videoProps } = usePlaybackLink(clip)
 
   // Keep the active criterion card in view inside the thread.
   // With the re-take form open, bring its buttons into view too.
@@ -86,18 +78,13 @@ export default function AssessorCandidate({ preview = null }) {
     cardRefs.current[currentKey]?.scrollIntoView({ block: draft ? 'end' : 'nearest' })
   }, [currentKey, draft?.mode]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const seek = (s) => {
-    const v = videoRef.current
-    if (!v) return
-    v.currentTime = s
-    v.play().catch(() => {})
-  }
-
   async function checkHash() {
     const id = clip.docId
     setHashes((h) => ({ ...h, [id]: 'checking' }))
     try {
-      const blob = await (await fetch(url)).blob()
+      const res = await fetch(await playbackUrlFor(clip)) // a new link: the one in the player may have run out
+      if (!res.ok) throw new Error('Could not fetch the video')
+      const blob = await res.blob()
       const result = (await sha256Hex(blob)) === clip.sha256 ? 'match' : 'changed'
       setHashes((h) => ({ ...h, [id]: result }))
     } catch {
@@ -253,7 +240,7 @@ export default function AssessorCandidate({ preview = null }) {
           <section className="as-left" aria-label="Video">
             <div className="as-player">
               {url ? (
-                <video ref={videoRef} key={clip.docId} src={url} controls playsInline preload="metadata" />
+                <video key={clip.docId} {...videoProps} controls playsInline preload="metadata" />
               ) : (
                 <div className="as-novideo">
                   <Icon name="video" size={28} />
@@ -311,6 +298,24 @@ export default function AssessorCandidate({ preview = null }) {
                   <h3 className="section-label"><Icon name="sparkle" size={14} /> AI pre-check</h3>
                   <span className="xsmall muted">Advice only. You make the decision.</span>
                 </div>
+                {isManipulated(clip.analysis) && (
+                  <div className="banner danger" role="alert">
+                    <Icon name="alert" size={20} />
+                    <div className="body small">
+                      <strong>This clip may be trying to influence the review. Judge only the work you see.</strong>
+                      {clip.analysis.manipulation_flags.map((f, i) => (
+                        <div key={i} className="cluster">
+                          {f.start && (
+                            <button type="button" className="stamp" onClick={() => seek(toSeconds(f.start))}>
+                              <Icon name="play" size={12} />{f.start}
+                            </button>
+                          )}
+                          <span>{f.note}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <AnalysisView analysis={clip.analysis} onSeek={seek} toSeconds={toSeconds} hideMatches />
               </section>
 
@@ -470,8 +475,8 @@ function IntegritySummary({ clip, hashCheck, onCheckHash }) {
   const q = clip.analysis?.quality || {}
   const sc = clip.serverChecks
   const inApp = clip.verified && clip.source === 'in-app'
-  const failed = !inApp || !q.spoken_code_match || q.continuity === 'cut_suspected' ||
-    (sc && (!sc.hashMatches || !sc.withinTimeWindow)) || hashCheck === 'changed'
+  const failed = !inApp || !q.spoken_code_match || q.continuity === 'cut_suspected' || isManipulated(clip.analysis) ||
+    !sc || !sc.hashMatches || !sc.withinTimeWindow || hashCheck === 'changed'
   const badge = <IntegrityBadge clip={clip} hashCheck={hashCheck} onCheckHash={onCheckHash} />
   if (failed) return badge
   return (

@@ -5,6 +5,11 @@ service cloud.firestore {
     function isAssessor() { return signedIn() && request.auth.token.app_role == 'assessor'; }
     function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
 
+    // Files live at <uid>/<file>. The API signs playback links from this path, so it must be the worker's own.
+    function ownStoragePath(path) {
+      return path == null || (path.split('/').size() == 2 && path.split('/')[0] == request.auth.uid);
+    }
+
     // Worker profile: trade, level, language, eligibility result
     match /users/{uid} {
       allow read: if isOwner(uid) || isAssessor();
@@ -17,24 +22,33 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // One doc per recorded clip. Integrity fields are write-once.
-    // Clips saved by the API carry serverVerified / serverChecks; a browser can never set them.
+    // One doc per recorded clip. After it is saved, a worker can only send it to the assessor.
+    // Normally the API creates it (Admin SDK, not bound by these rules) with serverVerified / serverChecks.
+    // A browser may create one only for the no-API fallback. It can't set the server fields, so the
+    // assessor sees that clip as "Not checked by the server".
     match /clips/{clipId} {
       allow read: if isAssessor() || (signedIn() && resource.data.uid == request.auth.uid);
 
       allow create: if signedIn()
+        // exactly the fields saveClip() writes (apps/web/src/lib/clips.js); anything else is refused
+        && request.resource.data.keys().hasOnly(['uid', 'clipId', 'criterionId', 'unitId', 'storagePath', 'uploadError',
+             'mimeType', 'sizeBytes', 'durationSec', 'sha256', 'spokenCode', 'gpsArea', 'recordedAt', 'source',
+             'verified', 'analysis', 'status', 'decision'])
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.recordedAt == request.time
         && request.resource.data.source in ['in-app', 'upload']
-        // an uploaded clip can never claim to be verified
-        && (request.resource.data.source == 'in-app' || request.resource.data.verified == false)
-        && !request.resource.data.keys().hasAny(['serverVerified', 'serverChecks', 'takeId', 'codeIssuedAt']);
+        // candidates must film in the app; only an assessor account can save an upload (the demo page), never as verified
+        && (request.resource.data.source == 'in-app' || (isAssessor() && request.resource.data.verified == false))
+        // a new clip is an undecided draft: nobody can approve their own
+        && request.resource.data.status == 'draft'
+        && request.resource.data.decision == null
+        && ownStoragePath(request.resource.data.storagePath);
 
-      // Worker may add the Gemini analysis or mark submitted; never touch integrity fields.
+      // Worker: draft -> submitted, nothing else. The AI result, criterion and integrity fields are fixed.
       allow update: if signedIn() && resource.data.uid == request.auth.uid
-        && !request.resource.data.diff(resource.data).affectedKeys()
-             .hasAny(['uid', 'sha256', 'spokenCode', 'recordedAt', 'source', 'verified', 'gpsArea', 'storagePath', 'decision',
-                     'serverVerified', 'serverChecks', 'takeId', 'codeIssuedAt']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && resource.data.status == 'draft'
+        && request.resource.data.status == 'submitted';
 
       // Assessor may only write the decision.
       allow update: if isAssessor()

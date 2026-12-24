@@ -74,6 +74,9 @@ export function setup(overrides: Partial<Deps['config']> = {}) {
       async download(path) {
         return objects.get(path) ?? null
       },
+      async replace(path, bytes) {
+        objects.set(path, bytes)
+      },
       async createPlaybackUrl(path, ttl) {
         return `https://storage.test/play/${path}?ttl=${ttl}`
       },
@@ -99,7 +102,7 @@ export function setup(overrides: Partial<Deps['config']> = {}) {
       appCheckEnforce: false,
       adminEmails: ['admin@example.com'],
       takesPerHour: 5,
-      playbackTtlSeconds: 600,
+      playbackTtlSeconds: 300,
       ...overrides,
     },
   }

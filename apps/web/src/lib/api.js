@@ -15,8 +15,11 @@ export class ApiError extends Error {
   }
 }
 
-/** Calls /v1/<path> with the user's Firebase ID token and, when App Check is set up, its token. */
-export async function api(path, { method = 'GET', body } = {}) {
+/**
+ * Every call to /v1 goes through here, so each one carries the user's Firebase ID token and,
+ * when App Check is set up, its token. Returns the response, or throws an ApiError.
+ */
+async function request(path, { method = 'GET', body } = {}) {
   const user = auth.currentUser
   if (!user) throw new ApiError(401, 'unauthenticated', 'Sign in first.')
   const headers = { Authorization: `Bearer ${await user.getIdToken()}` }
@@ -38,27 +41,21 @@ export async function api(path, { method = 'GET', body } = {}) {
   } catch {
     throw new ApiError(0, 'offline', 'Could not reach the server. Check your connection and try again.')
   }
-  const data = await res.json().catch(() => null)
-  if (!res.ok) throw new ApiError(res.status, data?.error?.code || 'http_error', data?.error?.message || `Server error ${res.status}`)
-  return data
-}
-
-/** The task's instructions read aloud (Gemini TTS on the server). Returns an object URL for <audio>. */
-export async function speakTask(criterionId, lang) {
-  const user = auth.currentUser
-  if (!user) throw new ApiError(401, 'unauthenticated', 'Sign in first.')
-  let res
-  try {
-    res = await fetch(`${API_URL}/${API_VERSION}/speak?c=${encodeURIComponent(criterionId)}&lang=${encodeURIComponent(lang)}`, {
-      headers: { Authorization: `Bearer ${await user.getIdToken()}` },
-    })
-  } catch {
-    throw new ApiError(0, 'offline', 'Could not reach the server. Check your connection and try again.')
-  }
   if (!res.ok) {
     const data = await res.json().catch(() => null)
     throw new ApiError(res.status, data?.error?.code || 'http_error', data?.error?.message || `Server error ${res.status}`)
   }
+  return res
+}
+
+/** Calls /v1/<path> and returns its JSON. */
+export async function api(path, options) {
+  return (await request(path, options)).json().catch(() => null)
+}
+
+/** The task's instructions read aloud (Gemini TTS on the server). Returns an object URL for <audio>. */
+export async function speakTask(criterionId, lang) {
+  const res = await request(`/speak?c=${encodeURIComponent(criterionId)}&lang=${encodeURIComponent(lang)}`)
   return URL.createObjectURL(await res.blob())
 }
 

@@ -16,6 +16,7 @@ test('defaults and lists', () => {
   assert.equal(env.PORT, 8787)
   assert.equal(env.SUPABASE_BUCKET, 'clips')
   assert.equal(env.APP_CHECK_ENFORCE, false)
+  assert.equal(env.PLAYBACK_URL_TTL_SECONDS, 300)
 })
 
 test('missing settings fail with a readable message', () => {

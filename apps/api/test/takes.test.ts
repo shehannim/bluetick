@@ -1,18 +1,19 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
-import { filmable } from './helpers.ts'
+import { filmable, fixture } from './helpers.ts'
 import { setup, sha256 } from './fakes.ts'
 
 const CRITERION = filmable.id
-const clip = new TextEncoder().encode('fake webm bytes')
+const clip = fixture('chrome.webm') // a 4 s recording made by Chrome's MediaRecorder
+const holds = (bytes: Uint8Array, text: string) => Buffer.from(bytes).includes(text)
 
 /** Runs the whole flow up to a stored upload. Returns the take id. */
-async function uploaded(t: ReturnType<typeof setup>, bytes = clip, body: Record<string, unknown> = {}) {
-  const start = await t.call('POST', '/v1/takes', { as: 'worker', body: { criterionId: CRITERION, ...body } })
+async function uploaded(t: ReturnType<typeof setup>, bytes = clip, body: Record<string, unknown> = {}, as = 'worker') {
+  const start = await t.call('POST', '/v1/takes', { as, body: { criterionId: CRITERION, ...body } })
   assert.equal(start.status, 201)
   const { takeId } = start.json
   const up = await t.call('POST', `/v1/takes/${takeId}/upload-url`, {
-    as: 'worker',
+    as,
     body: { sha256: sha256(bytes), sizeBytes: bytes.byteLength, mimeType: 'video/webm;codecs=vp9,opus', durationSec: 42 },
   })
   assert.equal(up.status, 200, JSON.stringify(up.json))
@@ -46,10 +47,18 @@ describe('POST /v1/takes', () => {
     assert.equal(res.json.error.code, 'unknown_criterion')
   })
 
-  test('test uploads get no spoken code', async () => {
+  test('candidates must film in the app: only assessors and admins can upload, without a code', async () => {
     const t = setup()
-    const res = await t.call('POST', '/v1/takes', { as: 'worker', body: { criterionId: CRITERION, source: 'upload' } })
-    assert.equal(res.json.spokenCode, 'n/a')
+    const body = { criterionId: CRITERION, source: 'upload' }
+    const refused = await t.call('POST', '/v1/takes', { as: 'worker', body })
+    assert.equal(refused.status, 403)
+    assert.equal(refused.json.error.code, 'film_in_app')
+    assert.equal(t.takes.size, 0)
+    for (const as of ['assessor', 'admin']) {
+      const res = await t.call('POST', '/v1/takes', { as, body })
+      assert.equal(res.status, 201)
+      assert.equal(res.json.spokenCode, 'n/a')
+    }
   })
 
   test('limits takes per hour', async () => {
@@ -132,6 +141,7 @@ describe('POST /v1/takes/:id/analyze', () => {
     assert.equal(saved.spokenCode, start.spokenCode)
     assert.equal(saved.sha256, sha256(clip))
     assert.equal(saved.serverVerified, true)
+    assert.equal(saved.durationSec, 4, 'the real length, not the 42 s the phone claimed')
     assert.equal(saved.verified, true)
     assert.equal(saved.status, 'draft')
     assert.deepEqual(saved.gpsArea, { lat: 6.93, lng: 79.86, precision: '~1 km', label: 'x' }, 'location stays coarse')
@@ -152,6 +162,99 @@ describe('POST /v1/takes/:id/analyze', () => {
     assert.equal(res.json.error.code, 'hash_mismatch')
     assert.equal(t.geminiCalls.length, 0, 'Gemini is never called for a swapped clip')
     assert.equal(t.clips.size, 0)
+  })
+
+  test('refuses files that are not videos, before Gemini and for good', async () => {
+    const bad = {
+      text: new TextEncoder().encode('hello'),
+      'WebM first bytes, then junk': new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 1, 2, 3, 4, 5, 6, 7, 8]),
+      'cut off before the first frame': clip.slice(0, 100),
+      'sound only': fixture('audio.mp4'),
+    }
+    for (const [name, bytes] of Object.entries(bad)) {
+      const t = setup()
+      const { takeId } = await uploaded(t, bytes)
+      const res = await t.call('POST', `/v1/takes/${takeId}/analyze`, { as: 'worker', body: {} })
+      assert.equal(res.status, 422, name)
+      assert.equal(res.json.error.code, 'not_a_video', name)
+      assert.equal(t.geminiCalls.length, 0, name)
+      assert.equal(t.clips.size, 0, name)
+      assert.equal(t.takes.get(takeId)!.status, 'rejected', name)
+    }
+  })
+
+  test('refuses an in-app take that is really over 2 minutes, whatever length the phone claimed', async () => {
+    const t = setup()
+    const { takeId } = await uploaded(t, fixture('long.webm')) // 130 s, claimed 42 s
+    const res = await t.call('POST', `/v1/takes/${takeId}/analyze`, { as: 'worker', body: {} })
+    assert.equal(res.status, 422)
+    assert.equal(res.json.error.code, 'too_long')
+    assert.equal(t.geminiCalls.length, 0)
+  })
+
+  test('uses the type of the file, not the type the phone claimed', async () => {
+    const t = setup()
+    const { takeId } = await uploaded(t, fixture('phone.mov'), { source: 'upload' }, 'assessor') // claimed video/webm
+    const res = await t.call('POST', `/v1/takes/${takeId}/analyze`, { as: 'assessor', body: {} })
+    assert.equal(res.status, 200, JSON.stringify(res.json))
+    assert.equal((t.geminiCalls[0] as { mimeType: string }).mimeType, 'video/quicktime')
+    const saved = t.clips.get(res.json.clipDocId)!
+    assert.equal(saved.mimeType, 'video/quicktime')
+    assert.equal(saved.durationSec, 6)
+  })
+
+  test('uploads: keeps a rough place, then stores and sends on only a copy without the exact one', async () => {
+    for (const name of ['gps-android.mp4', 'gps-iphone-style.mov']) {
+      const t = setup()
+      const original = fixture(name)
+      assert.ok(holds(original, '06.927'), 'the fixture has an exact place in it')
+      const { takeId, up } = await uploaded(t, original, { source: 'upload' }, 'assessor')
+      const res = await t.call('POST', `/v1/takes/${takeId}/analyze`, { as: 'assessor', body: { gpsArea: { lat: 1, lng: 1, precision: 'x', label: 'x' } } })
+      assert.equal(res.status, 200, JSON.stringify(res.json))
+
+      const stored = t.objects.get(up.storagePath)!
+      const sent = (t.geminiCalls[0] as { bytes: Uint8Array }).bytes
+      for (const copy of [stored, sent]) assert.ok(!holds(copy, '06.927') && !holds(copy, 'iPhone'), name)
+
+      const saved = t.clips.get(res.json.clipDocId)!
+      assert.deepEqual(saved.gpsArea, { lat: 6.93, lng: 79.86, precision: '~1 km', label: 'Area near 6.93, 79.86' })
+      assert.equal(saved.originalSha256, sha256(original))
+      assert.equal(saved.sha256, sha256(stored))
+      assert.equal(res.json.sha256, saved.sha256)
+      assert.equal(saved.sizeBytes, stored.byteLength)
+      assert.equal(saved.serverVerified, false)
+    }
+  })
+
+  test('uploads: a retry after Gemini fails keeps the place and accepts the clean copy', async () => {
+    const t = setup()
+    const { takeId } = await uploaded(t, fixture('gps-android.mp4'), { source: 'upload' }, 'assessor')
+    const { analyzeClip } = t.deps.gemini
+    t.deps.gemini.analyzeClip = async () => { throw new Error('busy') }
+    assert.equal((await t.call('POST', `/v1/takes/${takeId}/analyze`, { as: 'assessor', body: {} })).status, 502)
+    t.deps.gemini.analyzeClip = analyzeClip
+    const res = await t.call('POST', `/v1/takes/${takeId}/analyze`, { as: 'assessor', body: {} })
+    assert.equal(res.status, 200, JSON.stringify(res.json))
+    assert.equal(t.clips.get(res.json.clipDocId)!.gpsArea?.lat, 6.93)
+  })
+
+  test('uploads: if the clean copy cannot be stored, nothing goes to Gemini and a retry works', async () => {
+    const t = setup()
+    const { takeId } = await uploaded(t, fixture('gps-android.mp4'), { source: 'upload' }, 'assessor')
+    const { replace } = t.deps.storage
+    t.deps.storage.replace = async () => { throw new Error('storage down') }
+    assert.equal((await t.call('POST', `/v1/takes/${takeId}/analyze`, { as: 'assessor', body: {} })).status, 502)
+    assert.equal(t.geminiCalls.length, 0)
+    t.deps.storage.replace = replace
+    assert.equal((await t.call('POST', `/v1/takes/${takeId}/analyze`, { as: 'assessor', body: {} })).status, 200)
+  })
+
+  test('in-app recordings are stored exactly as recorded', async () => {
+    const t = setup()
+    const { takeId, up } = await uploaded(t)
+    const res = await t.call('POST', `/v1/takes/${takeId}/analyze`, { as: 'worker', body: {} })
+    assert.equal(sha256(t.objects.get(up.storagePath)!), sha256(clip))
+    assert.equal(t.clips.get(res.json.clipDocId)!.originalSha256, null)
   })
 
   test('waits for the upload, and can be retried once it arrives', async () => {
@@ -184,9 +287,9 @@ describe('POST /v1/takes/:id/analyze', () => {
 
   test('test uploads are never verified and keep no location', async () => {
     const t = setup()
-    const { takeId } = await uploaded(t, clip, { source: 'upload' })
+    const { takeId } = await uploaded(t, clip, { source: 'upload' }, 'assessor')
     const res = await t.call('POST', `/v1/takes/${takeId}/analyze`, {
-      as: 'worker',
+      as: 'assessor',
       body: { gpsArea: { lat: 6.9, lng: 79.8, precision: '~1 km', label: 'x' } },
     })
     const saved = t.clips.get(res.json.clipDocId)!

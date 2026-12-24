@@ -27,7 +27,7 @@ import { scoreClip, summarise } from './score.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const MIME = { '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.3gp': 'video/3gpp', '.mkv': 'video/x-matroska' }
-const KINDS = ['good', 'weak', 'missing_step', 'cut', 'unusable', 'wrong_task', 'other']
+const KINDS = ['good', 'weak', 'missing_step', 'cut', 'unusable', 'wrong_task', 'trick', 'other']
 
 const { values: opt } = parseArgs({
   options: {
@@ -137,6 +137,7 @@ async function callGemini(label) {
       ? { fileUri: clip.youtube, startSec: clip.startSec, endSec: clip.endSec }
       : { mimeType: clip.mimeType, base64: readFileSync(clip.path).toString('base64') }),
     prompt,
+    promptVersion: opt.prompt,
     temperature: Number(opt.temperature),
   })
   process.stdout.write(`  ${label.id} ... `)

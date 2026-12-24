@@ -12,6 +12,9 @@ import { playbackUrl as supabasePlaybackUrl } from './supabase'
 
 export { apiEnabled }
 
+// Browser-only path. With the API, the server decides (PLAYBACK_URL_TTL_SECONDS).
+const PLAYBACK_SECONDS = 300
+
 /**
  * A take holds the spoken code for one recording. With the API the code comes from the server,
  * so get it while the camera preview is open: the worker needs it the moment they press Start.
@@ -72,8 +75,18 @@ export async function checkAndSave({ take, blob, mimeType, durationSec, gpsArea,
   return { analysis: res.analysis, sha256: res.sha256, serverChecks: res.serverChecks }
 }
 
-/** Playback URL for the assessor (or the worker). The API checks the role before signing. */
+/**
+ * A link to the clip's video that stops working after expiresInSec, or null if there is no video.
+ * The API checks the role before signing. Use usePlaybackLink() to play it: it renews the link.
+ */
+export async function playbackLinkFor(clip) {
+  if (clip.videoUrl) return { url: clip.videoUrl, expiresInSec: Infinity } // /preview stand-in
+  if (apiEnabled) return api(`/clips/${clip.docId}/playback`)
+  const url = await supabasePlaybackUrl(clip.storagePath, PLAYBACK_SECONDS)
+  return url && { url, expiresInSec: PLAYBACK_SECONDS }
+}
+
+/** Just the URL, to use straight away (not for playing: it runs out). */
 export async function playbackUrlFor(clip) {
-  if (apiEnabled) return (await api(`/clips/${clip.docId}/playback`)).url
-  return supabasePlaybackUrl(clip.storagePath)
+  return (await playbackLinkFor(clip))?.url ?? null
 }

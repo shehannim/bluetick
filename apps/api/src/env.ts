@@ -45,7 +45,8 @@ const EnvSchema = z.object({
   ADMIN_EMAILS: list,
   /** How many takes one worker may start per hour (Gemini free-tier protection). */
   TAKES_PER_HOUR: z.coerce.number().int().positive().default(40),
-  PLAYBACK_URL_TTL_SECONDS: z.coerce.number().int().positive().default(3600),
+  /** How long a video link works. Short, because anyone holding the link can watch; the web app renews it. */
+  PLAYBACK_URL_TTL_SECONDS: z.coerce.number().int().positive().default(300),
 })
 
 export type Env = z.infer<typeof EnvSchema>

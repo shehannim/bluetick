@@ -1,7 +1,8 @@
 // Demo screen for judges: pick a task, drop a clip, watch it go through the real pipeline
 // (hash -> upload -> Gemini -> NCS mapping). Uses the same API path as the camera, with
 // source "upload", so every result is marked "Uploaded: not verified" and no spoken code is expected.
-// Behind the dev switch (?dev=1), like the upload on the Record page: no gallery picker otherwise.
+// Team only: behind the dev switch (?dev=1), and the server takes uploads from assessors and admins only.
+// Candidates must film in the app (Record.jsx).
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
@@ -10,6 +11,7 @@ import { checkAndSave, startTake } from '../lib/evidence'
 import { MAX_INLINE_BYTES } from '../lib/recorder'
 import { devUploadEnabled } from '../lib/integrity'
 import AnalysisView from '../components/AnalysisView'
+import { isCovered } from '@pos/shared/analysis'
 import './Demo.css'
 
 const STAGES = [
@@ -122,7 +124,7 @@ export default function Demo({ profile }) {
   const target = result?.analysis?.matches?.find((m) => m.criterion_id === critId)
   const usable = result?.analysis?.quality?.usable !== false
   const score = target && usable ? Math.round((target.confidence || 0) * 100) : 0
-  const status = !target || !usable ? 'missing' : target.strength === 'strong' && target.confidence >= 0.7 ? 'covered' : 'weak'
+  const status = !target || !usable ? 'missing' : isCovered(target, result.analysis) ? 'covered' : 'weak'
   const STATUS_TEXT = { covered: 'Covered', weak: 'Partly shown', missing: 'Not shown' }
 
   if (!allowed) {

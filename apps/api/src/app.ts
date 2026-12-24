@@ -40,7 +40,7 @@ export function createApp(deps: Deps, { log = false } = {}) {
     c.set('deps', deps)
     const appCheckToken = c.req.header('X-Firebase-AppCheck')
     if (appCheckToken ? !(await deps.auth.verifyAppCheck(appCheckToken)) : deps.config.appCheckEnforce) {
-      throw new ApiFailure(401, 'app_check_failed', 'App Check token missing or invalid.')
+      throw new ApiFailure(401, 'app_check_failed', "We couldn't confirm this request came from the bluetick app. Reload the page and try again.")
     }
     const token = c.req.header('Authorization')?.match(/^Bearer (.+)$/)?.[1]
     if (!token) throw new ApiFailure(401, 'unauthenticated', 'Sign in first.')

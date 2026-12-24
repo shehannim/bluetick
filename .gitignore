@@ -27,6 +27,8 @@ dist-ssr
 .env
 .env.*
 !.env.example
+# public build values only (App Check site key)
+!apps/web/.env.production
 apps/api/scripts/service-account*.json
 .firebase/
 

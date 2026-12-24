@@ -97,7 +97,6 @@ Screens open scrolled to the top (`ScrollToTop` in `App.jsx`).
 | `.tabbar` (+ `.static` on `/design`) | Floating bottom navigation (worker Home); pair with `.with-tabbar` padding. |
 | `.cam-stage` > `.cam-video` `.cam-top` `.cam-center` `.cam-bottom` `.cam-prompt` `.cam-pill` | Full-screen camera. |
 | `.shutter` (+ `.recording`), `.spoken-code`, `.rec-badge` | Record button, the code to say, the timer. |
-| `.dev-upload` | The `?dev=1` test-clip picker. Only behind the dev switch. |
 | `.skeleton`, `.spinner`, `.empty`, `.enter`, `.cascade` | Loading, empty, entrance (`.cascade`: one staggered entrance for a screen's content). |
 | `.brandmark` > `.brand-logo` (`/logo.png`) | The logo at the top of Sign in and the desk sidebar. |
 | `.desk`, `.shell` > `.sidebar` + `.main`, `.nav-item`, `.stats`/`.stat`, `.table`, `.kbd` | Assessor desk. |
@@ -131,7 +130,7 @@ Every screen now uses the system; `legacy.css` is gone. What each one is built f
 - **Record** (`Record.jsx`). Start screen as `.screen` (instruction, why, "say the code" banner, Open camera).
   Camera as `.cam-stage`: close and flip on top, `.rec-badge` timer, `.spoken-code` while recording,
   `.shutter` at the bottom. Then a checking screen and a result page (banners, `AnalysisView`, Re-take / Done).
-  The in-app-browser warning is a `.banner.warning` with a copy-link button. Test uploads only with `?dev=1`.
+  The in-app-browser warning is a `.banner.warning` with a copy-link button. There is no upload here: candidates must film.
 - **Assessor** (`Assessor.jsx`). `.desk` + `.shell`: sidebar with search, Pending/All `.segmented` and
   candidates as `.nav-item`s with a pending count; main area with `.stats`, units as `.card`s, each clip as
   video + `IntegrityBadge` beside `AnalysisView` and the `.review-item`s. Keyboard: J/K move, A approve,

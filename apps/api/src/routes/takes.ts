@@ -2,7 +2,9 @@
 //   POST /v1/takes                       server issues the spoken code and starts the clock
 //   POST /v1/takes/:id/upload-url        phone sends the clip's hash, gets a one-time upload URL
 //   (phone PUTs the clip straight to Supabase Storage)
-//   POST /v1/takes/:id/analyze           server re-hashes the stored clip, calls Gemini, saves the clip doc
+//   POST /v1/takes/:id/analyze           server re-hashes the stored clip, reads its real type and length,
+//                                        removes hidden details from uploads, calls Gemini,
+//                                        saves the clip doc
 import { createHash } from 'node:crypto'
 import { Hono } from 'hono'
 import { z } from 'zod'
@@ -21,6 +23,8 @@ import {
 } from '@pos/shared'
 import type { AppEnv } from '../app.ts'
 import { ApiFailure, readBody } from '../lib/errors.ts'
+import { isAdmin } from '../lib/roles.ts'
+import { readPlace, readVideo, withoutHiddenDetails } from '../lib/video.ts'
 import type { Take } from '../ports.ts'
 
 const StartTake = z.object({
@@ -45,6 +49,8 @@ const Analyze = z.object({
 
 // Phones round the duration; allow a little over the recorder's limit.
 const MAX_IN_APP_SECONDS = MAX_SECONDS + 5
+/** Checks on the stored file that a retry can't change. */
+const FINAL = ['hash_mismatch', 'not_a_video', 'too_long', 'cannot_clean']
 
 export const takeRoutes = new Hono<AppEnv>()
 
@@ -52,6 +58,10 @@ takeRoutes.post('/', async (c) => {
   const { store, now, newId, config } = c.get('deps')
   const user = c.get('user')
   const body = await readBody(c.req, StartTake)
+  // Candidates must film in the app. Uploads are only for the team's demo page.
+  if (body.source === 'upload' && !user.assessor && !isAdmin(user, config.adminEmails)) {
+    throw new ApiFailure(403, 'film_in_app', 'Please film this in the app. Saved videos are not accepted.')
+  }
   const criterion = findCriterion(body.criterionId)
   if (!criterion) throw new ApiFailure(400, 'unknown_criterion', `Unknown criterion ${body.criterionId}.`)
 
@@ -123,14 +133,38 @@ takeRoutes.post('/:takeId/analyze', async (c) => {
   }
 
   try {
-    const bytes = await storage.download(take.storagePath!)
+    let bytes = await storage.download(take.storagePath!)
     if (!bytes) throw new ApiFailure(409, 'not_uploaded', 'The clip has not arrived yet. Please try again.')
     if (bytes.byteLength > MAX_INLINE_BYTES) throw new ApiFailure(413, 'too_large', 'This take is too large.')
 
-    const sha256 = createHash('sha256').update(bytes).digest('hex')
-    const hashMatches = sha256 === take.sha256
+    let sha256 = sha256Hex(bytes)
+    // On a retry, the stored upload may already be the clean copy this server made.
+    const alreadyClean = sha256 === take.cleanSha256
+    const hashMatches = sha256 === take.sha256 || alreadyClean
     if (!hashMatches) {
       throw new ApiFailure(422, 'hash_mismatch', 'The stored clip is not the one this phone recorded. Please record again.')
+    }
+
+    // The phone's type and length were only claims. From here on, use what the file itself says.
+    const video = await readVideo(bytes)
+    if (!video) throw new ApiFailure(422, 'not_a_video', 'This file is not a video we can read. Please record again.')
+    if (take.source === 'in-app' && video.durationSec > MAX_IN_APP_SECONDS) {
+      throw new ApiFailure(422, 'too_long', 'This take is longer than 2 minutes.')
+    }
+    const durationSec = Math.round(video.durationSec)
+
+    // Gallery videos can hold the exact place they were filmed. Keep a rough area, then store
+    // and send on only a copy without it. The take is updated first, so a retry knows the new hash.
+    let hiddenPlace = take.hiddenPlace ?? null
+    if (take.source === 'upload' && !alreadyClean) {
+      hiddenPlace = await readPlace(bytes)
+      bytes = await withoutHiddenDetails(bytes).catch((err) => {
+        console.error('cleaning failed', take.id, err)
+        throw new ApiFailure(422, 'cannot_clean', "We couldn't remove the hidden details from this video. Please record in the app instead.")
+      })
+      sha256 = sha256Hex(bytes)
+      await store.updateTake(take.id, { cleanSha256: sha256, hiddenPlace })
+      await storage.replace(take.storagePath!, bytes, video.mimeType)
     }
 
     const checkedAt = now()
@@ -141,11 +175,11 @@ takeRoutes.post('/:takeId/analyze', async (c) => {
     const criterion = findCriterion(take.criterionId)!
     const analysis = await gemini.analyzeClip({
       bytes,
-      mimeType: take.mimeType!,
+      mimeType: video.mimeType,
       spokenCode: take.spokenCode,
       criterion,
       language: body.language,
-      durationSec: take.durationSec ?? 0,
+      durationSec,
     })
 
     const serverChecks = { hashMatches, codeIssuedByServer, secondsFromIssueToCheck, withinTimeWindow }
@@ -157,12 +191,13 @@ takeRoutes.post('/:takeId/analyze', async (c) => {
       unitId: take.unitId,
       storagePath: take.storagePath!,
       uploadError: null,
-      mimeType: take.mimeType!,
+      mimeType: video.mimeType,
       sizeBytes: bytes.byteLength,
-      durationSec: take.durationSec ?? 0,
+      durationSec,
       sha256,
+      originalSha256: take.source === 'upload' ? take.sha256! : null,
       spokenCode: take.spokenCode,
-      gpsArea: take.source === 'in-app' ? body.gpsArea : null,
+      gpsArea: take.source === 'in-app' ? body.gpsArea : hiddenPlace,
       source: take.source,
       verified: take.source === 'in-app',
       serverVerified: take.source === 'in-app' && hashMatches && withinTimeWindow,
@@ -175,14 +210,16 @@ takeRoutes.post('/:takeId/analyze', async (c) => {
     await store.updateTake(take.id, { status: 'done', clipDocId })
     return c.json<AnalyzeResponse>({ clipDocId, analysis, sha256, serverChecks })
   } catch (err) {
-    // A hash mismatch is final; anything else (Gemini busy, upload late) can be retried.
-    const final = err instanceof ApiFailure && err.code === 'hash_mismatch'
+    // A bad file is final, because an upload can't be replaced; anything else (Gemini busy, upload late) can be retried.
+    const final = err instanceof ApiFailure && FINAL.includes(err.code)
     await store.updateTake(take.id, { status: final ? 'rejected' : 'failed', error: String((err as Error).message || err) })
     if (err instanceof ApiFailure) throw err
     console.error('analyze failed', take.id, err)
     throw new ApiFailure(502, 'analysis_failed', 'The clip check failed. Please try again in a minute.')
   }
 })
+
+const sha256Hex = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
 
 async function ownTake(store: AppEnv['Variables']['deps']['store'], id: string, uid: string): Promise<Take> {
   const take = await store.getTake(id)

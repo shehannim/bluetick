@@ -1,6 +1,6 @@
 import { checklist, filmable, unitCriteria } from './checklist'
 import { itemDecision } from './review'
-import { STRONG_CONFIDENCE } from '@pos/shared/analysis'
+import { isCovered, STRONG_CONFIDENCE } from '@pos/shared/analysis'
 
 export { STRONG_CONFIDENCE }
 
@@ -9,7 +9,7 @@ const usable = (clip) => Boolean(clip.analysis?.quality?.usable)
 /**
  * Fixed rule, not Gemini (see checklist.coverage_rule):
  *  covered = a usable clip has a strong match (or the assessor approved it)
- *  weak    = only partial / low-confidence matches, or Gemini flagged weak
+ *  weak    = only partial / low-confidence matches, or a clip flagged for trying to influence the review
  *  missing = no clip
  */
 export function criterionStatus(criterionId, clips) {
@@ -21,7 +21,7 @@ export function criterionStatus(criterionId, clips) {
     if (!usable(clip)) continue
     for (const m of clip.analysis.matches || []) {
       if (m.criterion_id !== criterionId) continue
-      if (m.strength === 'strong' && m.confidence >= STRONG_CONFIDENCE) return 'covered'
+      if (isCovered(m, clip.analysis)) return 'covered'
       best = 'weak'
     }
   }

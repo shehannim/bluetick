@@ -12,12 +12,12 @@ npm workspaces monorepo. Read README.md → Architecture first.
 - Gemini is called by the API (`apps/api/src/services/gemini.ts`, `@google/genai`, server key). The request comes from `clipAnalysisRequest` in `packages/shared/src/gemini-request.ts`, which `eval/run.mjs` also uses: change it there only. The browser-only fallback (`apps/web/src/lib/gemini.js`, Firebase AI Logic) runs when `VITE_API_URL` is empty; keep it working.
 - Video never goes through the API. The phone uploads to Supabase with a signed URL from `POST /v1/takes/:id/upload-url`. Keep the API body limit small.
 - Secrets (Gemini key, Firebase service account, Supabase secret key) live in `apps/api/.env` / Render only. Never in a `VITE_*` variable.
-- The Gemini output format v1.0 is frozen (9 Dec noon). It lives in `packages/shared/src/analysis-schema.ts`, `analysis.ts`, `types.ts` and `data/sample-analysis.json`. Change them together, additions only, and bump `ANALYSIS_SCHEMA_VERSION`.
+- The Gemini output format is v1.1: v1.0 (frozen 9 Dec noon) plus `manipulation_flags`, sent only with prompt v4 and later (`analysisSchemaFor`). It lives in `packages/shared/src/analysis-schema.ts`, `analysis.ts`, `types.ts` and `data/sample-analysis.json`. Change them together, additions only, and bump `ANALYSIS_SCHEMA_VERSION`.
 - API request/response shapes live in `packages/shared/src/api-contract.ts`. Change the route, the contract and `apps/web/src/lib/evidence.js` or `api.js` together.
 - Prompt changes: add a file in `packages/shared/src/prompt-versions/`, score it with `npm run eval`, adopt it only with a better score and 0 false passes.
 - The checklist JSON (`packages/shared/src/data/cook-l4-checklist.json`) is owned by the content role. Read it through `@pos/shared` / `apps/web/src/lib/checklist.js`; don't hard-code criteria. `packages/shared/test` checks its ids and translations.
 - New API routes get a test in `apps/api/test` using the fakes in `test/fakes.ts`.
-- Never weaken integrity: uploads (Record screen) always "Uploaded: not verified", hash wording "unchanged since recorded in the app", coarse location only, `serverVerified`/`serverChecks` written by the API only (Firestore rules enforce it).
+- Never weaken integrity: candidates film in the app only (no upload on the Record screen; the API and Firestore rules refuse one), demo uploads by assessors or admins always "Uploaded: not verified", hash wording "unchanged since recorded in the app", coarse location only, `serverVerified`/`serverChecks` written by the API only (Firestore rules enforce it).
 - UI follows the design system in `apps/web/DESIGN.md` (tokens in `apps/web/src/styles/tokens.css`, live reference at `/design`). Use its tokens and classes; no raw hex colours, no UI library. Worker screens are phone-first; assessor screens use `.desk` and are built for a PC.
 - `npm run check` (lint, typecheck, tests, build) must pass before merging.
 

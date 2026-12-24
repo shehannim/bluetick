@@ -2,7 +2,7 @@ import { getGenerativeModel } from 'firebase/ai'
 import { ai, GEMINI_MODEL } from './firebase'
 import { blobToBase64, baseMime, MAX_INLINE_BYTES } from './recorder'
 import {
-  analysisJsonSchema,
+  analysisSchemaFor,
   clipAnalysisPrompt,
   clipPromptArgs,
   LANGUAGE_NAMES,
@@ -17,11 +17,11 @@ import { api, apiEnabled } from './api'
 export { LANGUAGE_NAMES }
 export const USE_SAMPLE = import.meta.env.VITE_USE_SAMPLE_ANALYSIS === 'true'
 
-// Output format v1.0 is frozen: see src/lib/analysis-schema.js.
+// Output format: packages/shared/src/analysis-schema.ts.
 const analysisModel = () =>
   getGenerativeModel(ai, {
     model: GEMINI_MODEL,
-    generationConfig: { responseMimeType: 'application/json', responseJsonSchema: analysisJsonSchema, temperature: 0.2 },
+    generationConfig: { responseMimeType: 'application/json', responseJsonSchema: analysisSchemaFor(PROMPT_VERSION), temperature: 0.2 },
   })
 
 /**

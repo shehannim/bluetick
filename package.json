@@ -17,9 +17,11 @@
     "check": "npm run lint && npm run typecheck && npm test && npm run build",
     "deploy:web": "npm run build && firebase deploy --only hosting,firestore",
     "eval": "node eval/run.mjs",
-    "eval:check": "node eval/run.mjs --check"
+    "eval:check": "node eval/run.mjs --check",
+    "test:rules": "npx -y firebase-tools@16 emulators:exec --only firestore --project demo-bluetick \"node --test tests/firestore.rules.test.mjs\""
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
     "@google/genai": "^3.8.0",
     "@types/node": "^24.0.0",
     "oxlint": "^1.94.0",

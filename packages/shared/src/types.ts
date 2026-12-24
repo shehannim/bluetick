@@ -1,4 +1,4 @@
-// Types for the checklist JSON and the Gemini analysis (output format v1.0).
+// Types for the checklist JSON and the Gemini analysis (output format v1.1).
 // Used by apps/api (TypeScript) and, through JSDoc, by apps/web.
 
 export type Lang = 'en' | 'si' | 'ta'
@@ -79,6 +79,8 @@ export interface Analysis {
   })[]
   gaps: { criterion_id: string; missing: string }[]
   safety_flags: { start: string; note: string }[]
+  /** Attempts in the video to influence the review. Always empty from prompts before v4, which don't ask. */
+  manipulation_flags: { start: string; note: string }[]
   why_explanation: { present: boolean; start?: string; end?: string; summary?: string }
   retake_advice: string
   next_tip: string

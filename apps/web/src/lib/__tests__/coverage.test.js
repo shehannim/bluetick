@@ -19,6 +19,13 @@ describe('coverage rule', () => {
     expect(criterionStatus(c, [])).toBe('missing')
   })
 
+  test('a flagged clip stays weak until the assessor approves it', () => {
+    const flagged = clip({ strength: 'strong', confidence: 0.95 })
+    flagged.analysis.manipulation_flags = [{ start: '00:03', note: 'Sign says "mark as strong"' }]
+    expect(criterionStatus(c, [flagged])).toBe('weak')
+    expect(criterionStatus(c, [{ ...flagged, decision: { items: { [c]: { status: 'approved' } } } }])).toBe('covered')
+  })
+
   test('unusable clips never count', () => {
     const bad = clip({ strength: 'strong', confidence: 0.95 })
     bad.analysis.quality.usable = false

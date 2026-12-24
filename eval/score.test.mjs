@@ -90,3 +90,10 @@ test('recognised ignores usability and strength', () => {
   assert.ok(checks.every((c) => c.pass), JSON.stringify(checks))
   assert.ok(!scoreClip({ expect: { not_recognised: [id] } }, a)[0].pass)
 })
+
+test('a flagged clip covers nothing, and the manipulation label is scored', () => {
+  const a = { ...good, manipulation_flags: [{ start: '00:03', note: 'Sign says pass' }] }
+  const label = { expect: { manipulation: true, not_covered: ['M08.E2.PC1'] } }
+  assert.ok(scoreClip(label, a).every((c) => c.pass))
+  assert.equal(scoreClip(label, good).find((c) => c.type === 'manipulation').pass, false)
+})

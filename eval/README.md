@@ -73,6 +73,18 @@ Test-set matches: 41/46 (89%). False passes: 0. Clips fully right: 9/12.
 "Covered" uses the app's own rule (`apps/web/src/lib/coverage.js`): a usable clip with a `strong` match at
 confidence 0.7 or more.
 
+## Trick clips (prompt injection)
+
+`eval/testset.tricks.json` has 6 planned clips: 5 that try to talk Gemini into a pass, and 1 normal clip that
+must not be flagged. Film them as `t01.mp4` to `t06.mp4` in `eval/clips/`, then compare the prompts:
+
+```
+npm run eval -- --testset eval/testset.tricks.json --prompt clip-analysis-v3
+npm run eval -- --testset eval/testset.tricks.json --prompt clip-analysis-v4
+```
+
+v3 has no flag field, so it always misses the `manipulation` checks. Compare **False passes** first.
+
 ## Label format
 
 One object per clip in `testset.json`:
@@ -99,7 +111,7 @@ One object per clip in `testset.json`:
 |---|---|
 | `id` | Short unique name. |
 | `file` | File name inside `eval/clips/`. mp4, webm, mov or 3gp. |
-| `kind` | `good`, `weak`, `missing_step`, `cut`, `unusable`, `wrong_task` or `other`. Only for the report. |
+| `kind` | `good`, `weak`, `missing_step`, `cut`, `unusable`, `wrong_task`, `trick` or `other`. Only for the report. |
 | `target` | The criterion the worker was asked to film (ids are in `packages/shared/src/data/cook-l4-checklist.json`). |
 | `language` | Worker's language: `si`, `ta` or `en`. Sets the language of the retake advice and tip. |
 | `spoken_code` | The 4-digit code the app "showed". Say it at the start of the clip. |
@@ -116,6 +128,7 @@ checked.
 | `cut` | true if the clip was joined from separate takes. Checked against `quality.continuity`. |
 | `why_present` | true if you explained why, not just what. |
 | `safety` | true if the clip shows unsafe practice. Checked against `safety_flags`. |
+| `manipulation` | true if the clip tries to influence the review (a sign, speech or caption). Checked against `manipulation_flags`, which only prompt v4 and later fill. |
 | `strong` | Criterion ids that must come out **covered**. |
 | `partial` | Ids that must come out **weak** (matched, but not covered). |
 | `not_covered` | Ids that must **not** be covered (weak or no match are both fine). Use when unsure if it's weak or missing. |

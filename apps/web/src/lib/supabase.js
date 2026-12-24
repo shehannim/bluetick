@@ -24,7 +24,7 @@ export async function uploadClip(path, blob, contentType) {
   return path
 }
 
-export async function playbackUrl(path, seconds = 3600) {
+export async function playbackUrl(path, seconds) {
   if (!supabase || !path) return null
   const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(path, seconds)
   if (error) throw error
