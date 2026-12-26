@@ -46,11 +46,13 @@ jobs:
     runs-on: ubuntu-latest
     env:
       HAS_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
+      # Without these the build has no server or sign-in, and deploying it would break the live site.
+      HAS_CONFIG: ${{ vars.VITE_API_URL != '' && vars.VITE_FIREBASE_API_KEY != '' && vars.VITE_FIREBASE_PROJECT_ID != '' }}
     steps:
       # Fail loudly: a skipped deploy used to look like a successful one.
-      - if: env.HAS_SA != 'true'
+      - if: env.HAS_SA != 'true' || env.HAS_CONFIG != 'true'
         run: |
-          echo "::error::The website was NOT deployed. Add the repository secret FIREBASE_SERVICE_ACCOUNT, or run npm run deploy:web."
+          echo "::error::The website was NOT deployed. Add the VITE_* repository variables and the FIREBASE_SERVICE_ACCOUNT secret, or run npm run deploy:web."
           exit 1
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
