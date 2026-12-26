@@ -29,6 +29,7 @@ export default function AssessorCandidate({ preview = null }) {
   const { user, claims } = useAuth()
   const isAssessor = Boolean(preview) || claims.app_role === 'assessor'
   const back = preview?.back || '/assessor'
+  const ownClips = !preview && uid === user?.uid // nobody decides their own clips; the Firestore rules refuse it too
 
   const [clips, setClips] = useState(preview?.clips || null)
   const [profile, setProfile] = useState(preview?.profile)
@@ -169,10 +170,10 @@ export default function AssessorCandidate({ preview = null }) {
       if (key === 'j' || key === 'k') {
         e.preventDefault()
         setActiveKey(itemKeys[key === 'j' ? Math.min(itemKeys.length - 1, idx + 1) : Math.max(0, idx - 1)])
-      } else if (key === 'a' && activeItem && !activeDecision && !draft && !busy) {
+      } else if (key === 'a' && !ownClips && activeItem && !activeDecision && !draft && !busy) {
         e.preventDefault()
         approve()
-      } else if (key === 'r' && activeItem && !activeDecision && !draft) {
+      } else if (key === 'r' && !ownClips && activeItem && !activeDecision && !draft) {
         e.preventDefault()
         startReject()
       }
@@ -324,6 +325,12 @@ export default function AssessorCandidate({ preview = null }) {
                   <h3 className="section-label">Criteria to decide</h3>
                   <span className="xsmall muted">{items.length} in this clip</span>
                 </div>
+                {ownClips && (
+                  <div className="banner warning">
+                    <Icon name="alert" size={20} />
+                    <div className="body small">These are your own clips. Another assessor must decide them.</div>
+                  </div>
+                )}
                 <div className="as-crit-list">
                   {items.map((item) => {
                     const key = `${clip.docId}:${item.criterionId}`
@@ -339,7 +346,7 @@ export default function AssessorCandidate({ preview = null }) {
                                 <Icon name={d.status === 'approved' ? 'check' : 'retake'} size={16} />
                                 <b>{d.status === 'approved' ? 'Approved' : 'Re-take requested'}</b>
                                 <span className="muted xsmall">{fmtDay(d.at)}</span>
-                                {clip.decision?.items && (
+                                {clip.decision?.items && !ownClips && (
                                   <button type="button" className="link xsmall" style={{ marginLeft: 'auto' }} disabled={busy} onClick={(e) => { e.stopPropagation(); save(clip, item.criterionId, null) }}>
                                     Change decision
                                   </button>
@@ -358,7 +365,7 @@ export default function AssessorCandidate({ preview = null }) {
                                 </dl>
                               )}
                             </div>
-                          ) : !form ? (
+                          ) : ownClips ? null : !form ? (
                             <div className="as-actions">
                               <button type="button" className="btn secondary sm" disabled={busy} onClick={(e) => { e.stopPropagation(); startReject(key) }}>
                                 <Icon name="retake" size={16} />Ask for a re-take{isActive && <span className="kbd">R</span>}

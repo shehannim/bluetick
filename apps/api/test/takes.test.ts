@@ -275,6 +275,19 @@ describe('POST /v1/takes/:id/analyze', () => {
     assert.equal(t.geminiCalls.length, 1)
   })
 
+  test("refuses and deletes a phone's saved video sent as filmed in the app", async () => {
+    for (const name of ['gps-android.mp4', 'gps-iphone-style.mov', 'phone.mov']) {
+      const t = setup()
+      const { takeId, up } = await uploaded(t, fixture(name))
+      const res = await t.call('POST', `/v1/takes/${takeId}/analyze`, { as: 'worker', body: {} })
+      assert.equal(res.status, 422, name)
+      assert.equal(res.json.error.code, 'film_in_app')
+      assert.equal(t.objects.has(up.storagePath), false, 'it may hold the exact place')
+      assert.equal(t.geminiCalls.length, 0)
+      assert.equal(t.takes.get(takeId)!.status, 'rejected')
+    }
+  })
+
   test('a late check is saved but not server-verified', async () => {
     const t = setup()
     const { takeId } = await uploaded(t)

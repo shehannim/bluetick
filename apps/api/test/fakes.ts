@@ -77,6 +77,9 @@ export function setup(overrides: Partial<Deps['config']> = {}) {
       async replace(path, bytes) {
         objects.set(path, bytes)
       },
+      async remove(path) {
+        objects.delete(path)
+      },
       async createPlaybackUrl(path, ttl) {
         return `https://storage.test/play/${path}?ttl=${ttl}`
       },

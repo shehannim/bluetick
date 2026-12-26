@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { ALL_FORMATS, BufferSource, EncodedPacketSink, Input, type InputTrack } from 'mediabunny'
-import { parsePlace, readVideo, withoutHiddenDetails } from '../src/lib/video.ts'
+import { madeOutsideTheApp, parsePlace, readVideo, withoutHiddenDetails } from '../src/lib/video.ts'
 import { sha256 } from './fakes.ts'
 import { fixture } from './helpers.ts'
 
@@ -43,6 +43,11 @@ test('cleaning changes no picture or sound', async () => {
     assert.equal(vb.rotation, va.rotation, `${name} rotation`)
     await assertSameTrack(await a!.getPrimaryAudioTrack(), await b!.getPrimaryAudioTrack(), `${name} sound`)
   }
+})
+
+test('tells browser recordings from camera and edited files', async () => {
+  for (const name of ['chrome.webm', 'chrome.mp4']) assert.equal(await madeOutsideTheApp(fixture(name)), false, name)
+  for (const name of ['gps-android.mp4', 'gps-iphone-style.mov', 'long.webm']) assert.equal(await madeOutsideTheApp(fixture(name)), true, name)
 })
 
 test('refuses to clean what it cannot copy', async () => {

@@ -83,6 +83,8 @@ test("a new clip cannot point at another worker's video", async () => {
 test('an assessor can only write the decision; other workers can do nothing', async () => {
   await assertSucceeds(updateDoc(saved(assessor(), 'sent'), { decision: { status: 'approved' } }))
   await assertFails(updateDoc(saved(assessor(), 'sent'), { analysis: {} }))
+  // the same person, now with the assessor role, can't decide their own clip
+  await assertFails(updateDoc(saved(as('worker', { app_role: 'assessor' }), 'sent'), { decision: { status: 'approved' } }))
   await assertFails(getDoc(saved(as('someone'))))
   await assertFails(updateDoc(saved(as('someone')), { status: 'submitted' }))
 })

@@ -90,6 +90,7 @@ export interface ClipStorage {
   download(path: string): Promise<Uint8Array | null>
   /** Overwrites a stored clip. Only the server can. */
   replace(path: string, bytes: Uint8Array, mimeType: string): Promise<void>
+  remove(path: string): Promise<void>
   createPlaybackUrl(path: string, ttlSeconds: number): Promise<string>
 }
 

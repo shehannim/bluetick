@@ -27,6 +27,10 @@ export function supabaseStorage({ url, secretKey, bucket }: { url: string; secre
       const { error } = await files().upload(path, bytes, { contentType: mimeType, upsert: true })
       if (error) throw error
     },
+    async remove(path) {
+      const { error } = await files().remove([path])
+      if (error) throw error
+    },
     async createPlaybackUrl(path, ttlSeconds) {
       const { data, error } = await files().createSignedUrl(path, ttlSeconds)
       if (error) throw error

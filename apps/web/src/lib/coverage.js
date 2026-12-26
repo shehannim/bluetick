@@ -4,12 +4,17 @@ import { isCovered, STRONG_CONFIDENCE } from '@pos/shared/analysis'
 
 export { STRONG_CONFIDENCE }
 
+// With the API, every real clip carries serverChecks. One without them was saved by a browser, which
+// can write any AI result it likes, so only the assessor can make it count.
+const trusted = (clip) => !import.meta.env.VITE_API_URL || Boolean(clip.serverChecks)
+
 const usable = (clip) => Boolean(clip.analysis?.quality?.usable)
 
 /**
  * Fixed rule, not Gemini (see checklist.coverage_rule):
  *  covered = a usable clip has a strong match (or the assessor approved it)
- *  weak    = only partial / low-confidence matches, or a clip flagged for trying to influence the review
+ *  weak    = only partial / low-confidence matches, a clip flagged for trying to influence the
+ *            review, or a clip the server never checked
  *  missing = no clip
  */
 export function criterionStatus(criterionId, clips) {
@@ -21,7 +26,7 @@ export function criterionStatus(criterionId, clips) {
     if (!usable(clip)) continue
     for (const m of clip.analysis.matches || []) {
       if (m.criterion_id !== criterionId) continue
-      if (isCovered(m, clip.analysis)) return 'covered'
+      if (trusted(clip) && isCovered(m, clip.analysis)) return 'covered'
       best = 'weak'
     }
   }
