@@ -50,8 +50,8 @@ service cloud.firestore {
         && resource.data.status == 'draft'
         && request.resource.data.status == 'submitted';
 
-      // Assessor may only write the decision.
-      allow update: if isAssessor()
+      // Assessor may only write the decision, and never on their own clip.
+      allow update: if isAssessor() && resource.data.uid != request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['decision']);
     }
   }

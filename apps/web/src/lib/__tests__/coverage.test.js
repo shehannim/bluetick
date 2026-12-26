@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import { filmable } from '../checklist'
 import { criterionStatus, nextCriterion, totals } from '../coverage'
 
@@ -10,6 +10,8 @@ const clip = (match, extra = {}) => ({
   analysis: { quality: { usable: true }, matches: match ? [{ criterion_id: c, ...match }] : [] },
   ...extra,
 })
+
+afterEach(() => vi.unstubAllEnvs())
 
 describe('coverage rule', () => {
   test('strong match at 0.7+ is covered, weaker is weak, none is missing', () => {
@@ -24,6 +26,14 @@ describe('coverage rule', () => {
     flagged.analysis.manipulation_flags = [{ start: '00:03', note: 'Sign says "mark as strong"' }]
     expect(criterionStatus(c, [flagged])).toBe('weak')
     expect(criterionStatus(c, [{ ...flagged, decision: { items: { [c]: { status: 'approved' } } } }])).toBe('covered')
+  })
+
+  test('with the API, a clip the server never checked stays weak until the assessor approves it', () => {
+    vi.stubEnv('VITE_API_URL', 'https://api.test')
+    const forged = clip({ strength: 'strong', confidence: 1 })
+    expect(criterionStatus(c, [forged])).toBe('weak')
+    expect(criterionStatus(c, [{ ...forged, serverChecks: { hashMatches: true } }])).toBe('covered')
+    expect(criterionStatus(c, [{ ...forged, decision: { items: { [c]: { status: 'approved' } } } }])).toBe('covered')
   })
 
   test('unusable clips never count', () => {

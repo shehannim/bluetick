@@ -62,6 +62,27 @@ export async function readPlace(bytes: Uint8Array): Promise<GpsArea | null> {
   }
 }
 
+/** What phone cameras and video editors write into their files. A browser recording has none of these. */
+const CAMERA_TAG = /(^|[.:])(make|model)$|^©(mak|mod)$/i
+const EDITOR = /^(Lavf|Lavc|HandBrake)/
+
+/**
+ * Signs that a file came from the phone's camera app or a video editor, not from recording in the browser.
+ * Finding none proves nothing: these details can be removed.
+ */
+export async function madeOutsideTheApp(bytes: Uint8Array): Promise<boolean> {
+  if (await readPlace(bytes)) return true
+  const input = open(bytes)
+  try {
+    const raw = (await input.getMetadataTags()).raw ?? {}
+    return Object.entries(raw).some(([tag, value]) => CAMERA_TAG.test(tag) || (typeof value === 'string' && EDITOR.test(value)))
+  } catch {
+    return false
+  } finally {
+    input.dispose()
+  }
+}
+
 /** Reads ISO 6709 decimal degrees, such as "+06.9271+079.8612/". */
 export function parsePlace(text: string): GpsArea | null {
   const m = /^([+-]\d{1,2}(?:\.\d+)?)([+-]\d{1,3}(?:\.\d+)?)(?:[+-]|\/|CRS|$)/.exec(text.trim())

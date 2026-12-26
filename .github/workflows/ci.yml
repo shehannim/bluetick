@@ -47,13 +47,17 @@ jobs:
     env:
       HAS_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
     steps:
+      # Fail loudly: a skipped deploy used to look like a successful one.
+      - if: env.HAS_SA != 'true'
+        run: |
+          echo "::error::The website was NOT deployed. Add the repository secret FIREBASE_SERVICE_ACCOUNT, or run npm run deploy:web."
+          exit 1
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: web-dist
           path: apps/web/dist
       - uses: FirebaseExtended/action-hosting-deploy@v0
-        if: env.HAS_SA == 'true'
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}

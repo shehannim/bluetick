@@ -24,7 +24,7 @@ import {
 import type { AppEnv } from '../app.ts'
 import { ApiFailure, readBody } from '../lib/errors.ts'
 import { isAdmin } from '../lib/roles.ts'
-import { readPlace, readVideo, withoutHiddenDetails } from '../lib/video.ts'
+import { madeOutsideTheApp, readPlace, readVideo, withoutHiddenDetails } from '../lib/video.ts'
 import type { Take } from '../ports.ts'
 
 const StartTake = z.object({
@@ -50,7 +50,7 @@ const Analyze = z.object({
 // Phones round the duration; allow a little over the recorder's limit.
 const MAX_IN_APP_SECONDS = MAX_SECONDS + 5
 /** Checks on the stored file that a retry can't change. */
-const FINAL = ['hash_mismatch', 'not_a_video', 'too_long', 'cannot_clean']
+const FINAL = ['hash_mismatch', 'not_a_video', 'too_long', 'cannot_clean', 'film_in_app']
 
 export const takeRoutes = new Hono<AppEnv>()
 
@@ -150,6 +150,12 @@ takeRoutes.post('/:takeId/analyze', async (c) => {
     if (!video) throw new ApiFailure(422, 'not_a_video', 'This file is not a video we can read. Please record again.')
     if (take.source === 'in-app' && video.durationSec > MAX_IN_APP_SECONDS) {
       throw new ApiFailure(422, 'too_long', 'This take is longer than 2 minutes.')
+    }
+    // "in-app" is also only a claim. A file with camera or editor details was not recorded by the app.
+    if (take.source === 'in-app' && (await madeOutsideTheApp(bytes))) {
+      // It may hold the exact place, so don't keep it.
+      await storage.remove(take.storagePath!).catch((err) => console.error('removing refused clip failed', take.id, err))
+      throw new ApiFailure(422, 'film_in_app', 'Please film this in the app. Saved videos are not accepted.')
     }
     const durationSec = Math.round(video.durationSec)
 
