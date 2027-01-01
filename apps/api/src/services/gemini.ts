@@ -102,7 +102,7 @@ export function geminiService({
   }
 
   /** The reply as JSON. A cut-off or runaway reply is rare and random, so ask once more before giving up. */
-  async function generateJson<R extends { model: string }>(request: R) {
+  async function generateJson<R extends { model: string } & GoogleRequest>(request: R) {
     for (let attempt = 1; ; attempt++) {
       const { res, used } = await generate(request)
       try {
