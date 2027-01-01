@@ -79,7 +79,9 @@ export interface Analysis {
   gaps: { criterion_id: string; missing: string }[]
   safety_flags: { start: string; note: string }[]
   /** Attempts in the video to influence the review. Always empty from prompts before v4, which don't ask. */
-  manipulation_flags: { start: string; note: string }[]
+  manipulation_flags: { start: string; note: string; /** Prompt v5 and later. */ kind?: string }[]
+  /** Each look-for point of the requested criterion, one by one. Empty from prompts before v5, which don't ask. */
+  point_checks: { point: number; what: string; status: 'seen' | 'said_only' | 'not_shown'; start: string; end: string }[]
   why_explanation: { present: boolean; start?: string; end?: string; summary?: string }
   retake_advice: string
   next_tip: string

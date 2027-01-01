@@ -1,4 +1,4 @@
-# Clip analysis prompt, v3 (9 Dec, current)
+# Clip analysis prompt, v3 (9 Dec, in use until v5)
 
 Code: `packages/shared/src/prompt-versions/clip-analysis-v3.ts`. Output format v1.0 is unchanged.
 How versions work: see [clip-analysis-v2.md](clip-analysis-v2.md).

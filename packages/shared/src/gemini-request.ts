@@ -6,6 +6,9 @@ import { PROMPT_VERSION } from './prompts.ts'
 
 export const DEFAULT_GEMINI_MODEL = 'gemini-3.8-flash'
 
+/** A normal answer is under 3,000 tokens plus thinking. Once in the tests the model repeated itself for 480 KB; this stops that. */
+export const MAX_OUTPUT_TOKENS = 24_576
+
 export function clipAnalysisRequest({
   model = DEFAULT_GEMINI_MODEL,
   mimeType,
@@ -49,6 +52,7 @@ export function clipAnalysisRequest({
       responseMimeType: 'application/json',
       responseJsonSchema: analysisSchemaFor(promptVersion),
       temperature,
+      maxOutputTokens: MAX_OUTPUT_TOKENS,
     },
   }
 }
