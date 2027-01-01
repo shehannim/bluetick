@@ -2,12 +2,13 @@ import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { criteria, sampleAnalysis } from '@pos/shared'
 import { geminiService } from '../src/services/gemini.ts'
+import { fixture } from './helpers.ts'
 
 const says = (json: object) => Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(json) }] } }] })
 const voice = { bytes: new Uint8Array([1]), mimeType: 'audio/webm', question: 'Q', language: 'en' as const }
 const GOOGLE_OUT = () => Response.json({ error: { code: 429, message: 'quota', status: 'RESOURCE_EXHAUSTED' } }, { status: 429 })
 const roar = { apiKey: 'roar-key', baseUrl: 'https://roar.test/v1/', model: 'backup' }
-const clip = { bytes: new Uint8Array([1, 2]), mimeType: 'video/mp4', spokenCode: '4821', criterion: criteria[0]!, language: 'en' as const, durationSec: 4 }
+const clip = { bytes: fixture('chrome.mp4'), mimeType: 'video/mp4', spokenCode: '4821', criterion: criteria[0]!, language: 'en' as const, durationSec: 4 }
 
 /** Google answers with `google`, Roar AI with `backup`. Records what Roar AI was sent. */
 function withRoar(t: TestContext, google: (url?: string) => Response, backup: () => Response, options: typeof roar | null = roar) {
@@ -29,11 +30,15 @@ test('when Google is out of requests, the clip is checked through Roar AI with t
   const result = await service.analyzeClip(clip)
   assert.equal(result._model, 'roar:backup')
   assert.equal(result.matches.length > 0, true)
-  assert.equal(sent.length, 1)
+  // The sample is a strong match, so Roar AI is also asked about the copy without sound.
+  assert.equal(sent.length, 2)
   assert.equal(sent[0]!.url, 'https://roar.test/v1/chat/completions')
   assert.equal(sent[0]!.auth, 'Bearer roar-key')
   const [video, prompt] = sent[0]!.body.messages[0].content
-  assert.match(JSON.stringify(video), /data:video\/mp4;base64,AQI=/)
+  assert.equal(video.image_url.url, `data:video/mp4;base64,${Buffer.from(clip.bytes).toString('base64')}`)
+  const silent = sent[1]!.body.messages[0].content[0].image_url.url
+  assert.match(silent, /^data:video\/mp4;base64,/)
+  assert.notEqual(silent, video.image_url.url)
   assert.match(prompt.text, /4821/)
   assert.ok(sent[0]!.body.response_format.json_schema.schema.properties)
 })
