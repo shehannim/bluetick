@@ -85,6 +85,10 @@ npm run eval -- --testset eval/testset.tricks.json --prompt clip-analysis-v4
 
 v3 has no flag field, so it always misses the `manipulation` checks. Compare **False passes** first.
 
+`eval/testset.tricks-hard.json` has 10 harder tricks (h01 to h10: fake system messages, a fake assessor, talking through
+steps that never happen, Sinhala, Tamil, a ready-made answer on paper) and 3 normal clips (n01 to n03) that must not be
+flagged. From v5, a strong match triggers a second request without sound, as in the API.
+
 ## Label format
 
 One object per clip in `testset.json`:

@@ -1,9 +1,9 @@
-# Clip analysis prompt, v4 (23 Dec, not in use yet)
+# Clip analysis prompt, v4 (23 Dec, never used in the app, replaced by v5)
 
 Code: `packages/shared/src/prompt-versions/clip-analysis-v4.ts`. Output format v1.1 (adds `manipulation_flags`).
 How versions work: see [clip-analysis-v2.md](clip-analysis-v2.md).
 
-The app still uses v3. Switch `PROMPT_VERSION` only when v4 scores better with 0 false passes.
+Scored on 1 Jan: better than v3, but talking through fake steps still passed. See [clip-analysis-v5.md](clip-analysis-v5.md).
 
 ## Scores
 

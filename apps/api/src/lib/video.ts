@@ -98,13 +98,18 @@ export function parsePlace(text: string): GpsArea | null {
  * into a new file, so tags and extra tracks (iPhones log the place there too) are left behind.
  * Throws rather than return a copy that lost anything else.
  */
-export async function withoutHiddenDetails(bytes: Uint8Array): Promise<Uint8Array> {
+export const withoutHiddenDetails = (bytes: Uint8Array): Promise<Uint8Array> => copyTracks(bytes, true)
+
+/** The same kind of copy with the picture only, for the silent check (packages/shared/src/silent-check.ts). */
+export const withoutSound = (bytes: Uint8Array): Promise<Uint8Array> => copyTracks(bytes, false)
+
+async function copyTracks(bytes: Uint8Array, keepSound: boolean): Promise<Uint8Array> {
   const before = await readVideo(bytes)
   const input = open(bytes)
   try {
     const video = await input.getPrimaryVideoTrack()
     if (!before || !video?.codec) throw new Error('No picture track that can be copied')
-    const audioTracks = await input.getAudioTracks()
+    const audioTracks = keepSound ? await input.getAudioTracks() : []
     const audio = audioTracks.find((t) => t.codec)
     if (audioTracks.length && !audio) throw new Error('No sound track that can be copied')
 
