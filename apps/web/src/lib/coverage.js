@@ -8,13 +8,17 @@ export { STRONG_CONFIDENCE }
 // can write any AI result it likes, so only the assessor can make it count.
 const trusted = (clip) => !import.meta.env.VITE_API_URL || Boolean(clip.serverChecks)
 
+// A clip filmed in the app must have its code said out loud. If Gemini didn't hear it, an assessor decides.
+// Uploads have no code to say.
+const codeSaid = (clip) => clip.source === 'upload' || clip.analysis?.quality?.spoken_code_match !== false
+
 const usable = (clip) => Boolean(clip.analysis?.quality?.usable)
 
 /**
  * Fixed rule, not Gemini (see checklist.coverage_rule):
  *  covered = a usable clip has a strong match (or the assessor approved it)
  *  weak    = only partial / low-confidence matches, a clip flagged for trying to influence the
- *            review, or a clip the server never checked
+ *            review, a clip without its spoken code, or a clip the server never checked
  *  missing = no clip
  */
 export function criterionStatus(criterionId, clips) {
@@ -26,7 +30,7 @@ export function criterionStatus(criterionId, clips) {
     if (!usable(clip)) continue
     for (const m of clip.analysis.matches || []) {
       if (m.criterion_id !== criterionId) continue
-      if (trusted(clip) && isCovered(m, clip.analysis)) return 'covered'
+      if (trusted(clip) && codeSaid(clip) && isCovered(m, clip.analysis)) return 'covered'
       best = 'weak'
     }
   }

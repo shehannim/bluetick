@@ -277,13 +277,13 @@ pings the API every 10 minutes while the `API_URL` repository variable is set.
 
 ## Gemini output format
 
-**v1.1. v1.0 was frozen 9 Dec 2026 at noon (Colombo); v1.1 only adds `manipulation_flags`.** Schema: `packages/shared/src/analysis-schema.ts` (plain
+**v1.2. v1.0 was frozen 9 Dec 2026 at noon (Colombo); v1.1 and v1.2 only add fields.** Schema: `packages/shared/src/analysis-schema.ts` (plain
 JSON Schema, sent as `responseJsonSchema`). Sample: `packages/shared/src/data/sample-analysis.json`. Every
 response passes through `normaliseAnalysis` in `packages/shared/src/analysis.ts` before it is stored.
 
 ```json
 {
-  "schema_version": "1.1",
+  "schema_version": "1.2",
   "timeline": [{ "start": "00:08", "end": "00:41", "action": "Cuts carrot into julienne with a claw grip." }],
   "quality": { "lighting": "ok", "work_visible": true, "audio_clear": true,
                "spoken_code_heard": "4821", "spoken_code_match": true,
@@ -293,6 +293,7 @@ response passes through `normaliseAnalysis` in `packages/shared/src/analysis.ts`
   "gaps": [{ "criterion_id": "M08.E2.PC1", "missing": "at least three named cuts" }],
   "safety_flags": [],
   "manipulation_flags": [],
+  "point_checks": [{ "point": 1, "what": "Claw grip on the carrot", "status": "seen", "start": "00:08", "end": "00:20" }],
   "why_explanation": { "present": true, "start": "00:42", "end": "00:58", "summary": "…" },
   "retake_advice": "", "next_tip": "…", "summary": "…"
 }
@@ -304,15 +305,21 @@ New in v1.0 (all additions, nothing renamed): `timeline`, `quality.continuity` (
 New in v1.1: `manipulation_flags`, speech or text in the clip that tries to influence the review. Prompt v4 asks for
 it; older prompts leave it empty. A flagged clip can't count as covered until an assessor approves it.
 
+New in v1.2 (prompt v5): `point_checks`, one entry for each look-for point (`seen`, `said_only` or `not_shown`), and a
+`kind` for each manipulation flag. The code, not the model, decides if a match can be strong: every point must be seen in
+one take. A strong match is then checked again on a copy of the clip without sound (`packages/shared/src/silent-check.ts`),
+so talking about a step can't pass for doing it.
+
 ## Prompt testing
 
 Prompt versions live in `packages/shared/src/prompt-versions/`, with notes and scores in `prompts/`. Hand-labelled
 public videos score every version: `npm run eval`. A new version is adopted only if it scores higher with no more false passes.
 
-| Test set | Result (prompt v3) |
+| Test set | Result |
 |---|---|
-| Cooking, 11 public videos | 43 of 47 checks passed (v2: 32 of 48) |
-| Electrician, 15 videos + 3 decoys | 12 of 13 tasks recognised, 3 of 3 decoys rejected, 0 false passes |
+| Cooking, 11 public videos | 41 of 47 checks passed (v5; v3 scored the same on the same day) |
+| Tricks that try to talk the AI into a pass, 15 tricks and 5 normal clips, all made up, 67 runs | 0 false passes (v5; v3: 8, v4: 3) |
+| Electrician, 15 videos + 3 decoys | 12 of 13 tasks recognised, 3 of 3 decoys rejected, 0 false passes (v3, not run on v5 yet) |
 
 Setup, label format and the recording
 guide: [eval/README.md](eval/README.md).
@@ -321,6 +328,7 @@ guide: [eval/README.md](eval/README.md).
 
 - **Candidates must film in the app.** The Record screen has no upload, and the server and Firestore rules refuse one from a candidate. The team's demo page can upload a saved video from an assessor or admin account; it carries no spoken code and is always labelled **"Uploaded: not verified"**. A clip sent as filmed in the app is refused and deleted if the file holds a place, a phone model or a video editor's mark; someone who removes those first can still get past this. A server can't prove a file came from a live camera, so the spoken code, the continuity check and the assessor still matter.
 - **The hash shows a clip is unchanged since it was recorded in the app.** It does not prove the clip is real, and the app never says it does.
+- **Talking can't replace doing.** Tests showed that a worker who only talks through steps can make the AI report seeing them. So a strong result is checked again without the sound, and speech or signs that try to influence the review are shown to the assessor. A clip filmed in the app without its spoken code doesn't count as covered until an assessor approves it.
 - **Location is coarse.** Coordinates are rounded to about 1 km and exact coordinates are never stored or shown.
 - **Server checks.** With the API, the server issues the spoken code, re-hashes the stored file against the phone's hash before Gemini sees it, and records how long after the code the clip was checked. A clip that changed in between is refused.
 - **Saved clips are locked.** After a clip is saved, Firestore rules let the worker change only its status, from draft to submitted. The AI result, criterion and integrity fields can't be edited, a browser can't set the server-check fields, and nobody can create an already approved clip. Assessors can only write their decision, and never on their own clips. A clip saved without the API is shown to the assessor as "Not checked by the server", and doesn't count as covered until an assessor approves it.

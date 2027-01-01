@@ -3,21 +3,26 @@
 import { GoogleGenAI } from '@google/genai'
 import {
   checklist,
+  applySilentCheck,
   clipAnalysisPrompt,
   clipAnalysisRequest,
   clipPromptArgs,
   criteria,
   LANGUAGE_NAMES,
   languageOf,
+  needsSilentCheck,
   normaliseAnalysis,
   PROMPT_VERSION,
   readTranslatedNotes,
   retakeMessagePrompt,
   sampleAnalysis,
+  silentCheckPrompt,
+  silentCheckRequest,
   translatedNotesSchema,
   translateNotesPrompt,
 } from '@pos/shared'
 import { markPrompt, markSchema, TEST_THINKING, transcribePrompt, transcriptSchema } from '@pos/shared/knowledge'
+import { withoutSound } from '../lib/video.ts'
 import type { TestMarker } from '../ports-rpl.ts'
 import type { GeminiService } from '../ports.ts'
 import { askRoar, type GoogleRequest, type RoarOptions } from './roar.ts'
@@ -96,6 +101,19 @@ export function geminiService({
     }
   }
 
+  /** The reply as JSON. A cut-off or runaway reply is rare and random, so ask once more before giving up. */
+  async function generateJson<R extends { model: string }>(request: R) {
+    for (let attempt = 1; ; attempt++) {
+      const { res, used } = await generate(request)
+      try {
+        return { json: JSON.parse(res.text || '') as unknown, used }
+      } catch (err) {
+        if (attempt === 2) throw err
+        console.warn(`gemini ${used} sent a broken reply, asking again`)
+      }
+    }
+  }
+
   // Knowledge test: the worker waits on the screen between questions, so one short try on the main model,
   // then Roar AI, then the fallback. The fallback keeps its own thinking default, the fastest one.
   async function generateQuickly(step: string, contents: unknown, schema: object) {
@@ -129,7 +147,7 @@ export function geminiService({
     async analyzeClip({ bytes, mimeType, spokenCode, criterion, language, durationSec }) {
       const args = clipPromptArgs({ checklist, criteria, criterion, spokenCode, language })
       const norm = (raw: unknown) =>
-        normaliseAnalysis(raw, { spokenCode, criterionIds: args.criteria.map((c) => c.id), durationSec })
+        normaliseAnalysis(raw, { spokenCode, criterionIds: args.criteria.map((c) => c.id), durationSec, lookForCount: args.target.lookFor.length })
 
       if (!client) {
         const sample = structuredClone(sampleAnalysis) as Record<string, unknown> & { matches: object[]; quality: object }
@@ -144,8 +162,16 @@ export function geminiService({
         base64: Buffer.from(bytes).toString('base64'),
         prompt: clipAnalysisPrompt(args),
       })
-      const { res, used } = await generate(request)
-      return { ...norm(JSON.parse(res.text || '{}')), _prompt: PROMPT_VERSION, _model: used }
+      const { json, used } = await generateJson(request)
+      let analysis = norm(json)
+      if (needsSilentCheck(analysis, criterion.id, PROMPT_VERSION)) {
+        const silent = await withoutSound(bytes)
+        const second = await generateJson(
+          silentCheckRequest({ model, mimeType, base64: Buffer.from(silent).toString('base64'), prompt: silentCheckPrompt(args) }),
+        )
+        analysis = applySilentCheck(analysis, second.json, args.target)
+      }
+      return { ...analysis, _prompt: PROMPT_VERSION, _model: used }
     },
 
     async retakeMessage({ reason, criterion, language }) {

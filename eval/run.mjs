@@ -13,6 +13,10 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import {
   CLIP_PROMPTS,
+  applySilentCheck,
+  needsSilentCheck,
+  silentCheckPrompt,
+  silentCheckRequest,
   DEFAULT_GEMINI_MODEL,
   MAX_INLINE_BYTES,
   PROMPT_VERSION,
@@ -23,6 +27,7 @@ import {
   criteria,
   normaliseAnalysis,
 } from '@pos/shared'
+import { withoutSound } from '../apps/api/src/lib/video.ts'
 import { scoreClip, summarise } from './score.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -98,11 +103,24 @@ for (const label of labels) {
       continue
     }
     const args = promptArgs(label)
-    const analysis = normaliseAnalysis(saved.raw, {
+    let analysis = normaliseAnalysis(saved.raw, {
       spokenCode: label.spoken_code,
       criterionIds: args.criteria.map((c) => c.id),
       durationSec: saved.duration_sec,
+      lookForCount: args.target.lookFor.length,
     })
+    // Like the API: a strong match needs a second look without sound. YouTube clips can't be muted, so they skip it.
+    if (!label.youtube && needsSilentCheck(analysis, label.target, opt.prompt)) {
+      if (!saved.silent && !opt.rescore) {
+        saved.silent = await callSilentCheck(label, args)
+        writeFileSync(file, JSON.stringify(saved, null, 2))
+      }
+      if (!saved.silent || saved.silent.error) {
+        results.push({ id: label.id, run, kind: label.kind, checks: [], error: saved.silent?.error || 'no saved silent check' })
+        continue
+      }
+      analysis = applySilentCheck(analysis, saved.silent.raw, args.target)
+    }
     results.push({ id: label.id, run, kind: label.kind, checks: scoreClip(label, analysis), analysis })
   }
 }
@@ -124,11 +142,7 @@ function promptArgs(label) {
 async function callGemini(label) {
   const clip = prepareClip(label)
   if (clip.error) return { error: clip.error }
-  if (!client) {
-    if (!process.env.GEMINI_API_KEY) die('Set GEMINI_API_KEY (your own AI Studio key) in .env.local or the environment.')
-    const { GoogleGenAI } = await import('@google/genai')
-    client = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY })
-  }
+  await connect()
   const prompt = clipAnalysisPrompt(promptArgs(label), opt.prompt)
   // Same request builder as apps/api/src/services/gemini.ts
   const request = clipAnalysisRequest({
@@ -140,21 +154,35 @@ async function callGemini(label) {
     promptVersion: opt.prompt,
     temperature: Number(opt.temperature),
   })
-  process.stdout.write(`  ${label.id} ... `)
+  const { raw, usage, error } = await ask(label.id, request)
+  if (error) return { error }
+  return { raw, prompt_version: opt.prompt, model: MODEL, duration_sec: clip.durationSec, usage, at: new Date().toISOString() }
+}
+
+async function callSilentCheck(label, args) {
+  const clip = prepareClip(label)
+  if (clip.error) return { error: clip.error }
+  await connect()
+  const silent = Buffer.from(await withoutSound(readFileSync(clip.path))).toString('base64')
+  return ask(`${label.id} without sound`, silentCheckRequest({ model: MODEL, mimeType: clip.mimeType, base64: silent, prompt: silentCheckPrompt(args) }))
+}
+
+async function connect() {
+  if (client) return
+  if (!process.env.GEMINI_API_KEY) die('Set GEMINI_API_KEY (your own AI Studio key) in .env.local or the environment.')
+  const { GoogleGenAI } = await import('@google/genai')
+  client = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY })
+}
+
+async function ask(name, request) {
+  process.stdout.write(`  ${name} ... `)
   for (let attempt = 1; ; attempt++) {
     const t0 = Date.now()
     try {
       const res = await client.models.generateContent(request)
       const raw = JSON.parse(res.text)
       console.log(`${((Date.now() - t0) / 1000).toFixed(1)}s`)
-      return {
-        raw,
-        prompt_version: opt.prompt,
-        model: MODEL,
-        duration_sec: clip.durationSec,
-        usage: res.usageMetadata,
-        at: new Date().toISOString(),
-      }
+      return { raw, usage: res.usageMetadata }
     } catch (err) {
       const msg = String(err?.message || err)
       const retryable = /429|RESOURCE_EXHAUSTED|503|UNAVAILABLE|500|INTERNAL|overloaded/i.test(msg)

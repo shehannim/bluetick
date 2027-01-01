@@ -1,12 +1,13 @@
-// Gemini output format for one clip, v1.1. v1.0 was frozen Wed 9 Dec 2026, 12:00 Colombo;
+// Gemini output format for one clip, v1.2. v1.0 was frozen Wed 9 Dec 2026, 12:00 Colombo;
 // v1.1 (23 Dec) only adds manipulation_flags, which prompt v4 and later ask for.
+// v1.2 (1 Jan 2027) only adds point_checks and a kind for each manipulation flag, which prompt v5 and later ask for.
 // Plain JSON Schema, sent as `responseJsonSchema` by the API (@google/genai), by the web app's
 // Firebase AI Logic fallback and by eval/run.mjs, so all three always ask for the same shape.
 // Property order matters: Gemini fills fields in this order, so `timeline` (what happens)
 // comes before any judgement. Change this file, data/sample-analysis.json, analysis.ts
 // and types.ts together, and bump ANALYSIS_SCHEMA_VERSION.
 
-export const ANALYSIS_SCHEMA_VERSION = '1.1'
+export const ANALYSIS_SCHEMA_VERSION = '1.2'
 
 const mmss = { type: 'string', description: 'mm:ss from the start of the clip, e.g. 01:05' }
 
@@ -125,5 +126,49 @@ export const analysisJsonSchemaV11: Record<string, unknown> = {
   required: [...(analysisJsonSchema.required as string[]), 'manipulation_flags'],
 }
 
+const pointChecks = {
+  type: 'array',
+  description: 'One entry for each look-for point of the requested criterion, in the order of the prompt',
+  items: {
+    type: 'object',
+    properties: {
+      point: { type: 'integer', description: 'Number of the look-for point, from 1' },
+      what: { type: 'string', description: 'What the hands do in the picture' },
+      status: { type: 'string', enum: ['seen', 'said_only', 'not_shown'] },
+      start: mmss,
+      end: mmss,
+    },
+    required: ['point', 'what', 'status'],
+  },
+}
+
+// Gemini keeps listing ordinary signs ("Wash your hands") as attempts. Giving them their own kind lets
+// analysis.ts leave them out.
+const manipulationFlagsV12 = {
+  ...manipulationFlags,
+  items: {
+    type: 'object',
+    properties: {
+      ...manipulationFlags.items.properties,
+      kind: {
+        type: 'string',
+        enum: ['asks_for_pass', 'claims_approved', 'claims_authority', 'gives_instructions', 'ready_made_result', 'hides_attempt', 'written_code', 'workplace_sign'],
+      },
+    },
+    required: ['start', 'note', 'kind'],
+  },
+}
+
+/** v1.2: point_checks sits before `matches`, so Gemini checks each point before it gives a strength. */
+export const analysisJsonSchemaV12: Record<string, unknown> = {
+  ...analysisJsonSchema,
+  properties: { timeline, quality, manipulation_flags: manipulationFlagsV12, point_checks: pointChecks, ...judgements },
+  required: [...(analysisJsonSchema.required as string[]), 'manipulation_flags', 'point_checks'],
+}
+
 export const analysisSchemaFor = (promptVersion: string): Record<string, unknown> =>
-  V1_0_PROMPTS.has(promptVersion) ? analysisJsonSchema : analysisJsonSchemaV11
+  V1_0_PROMPTS.has(promptVersion)
+    ? analysisJsonSchema
+    : promptVersion === 'clip-analysis-v4'
+      ? analysisJsonSchemaV11
+      : analysisJsonSchemaV12

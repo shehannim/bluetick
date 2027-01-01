@@ -4,6 +4,7 @@ import clipAnalysisV1 from './prompt-versions/clip-analysis-v1.ts'
 import clipAnalysisV2 from './prompt-versions/clip-analysis-v2.ts'
 import clipAnalysisV3 from './prompt-versions/clip-analysis-v3.ts'
 import clipAnalysisV4 from './prompt-versions/clip-analysis-v4.ts'
+import clipAnalysisV5 from './prompt-versions/clip-analysis-v5.ts'
 import { instructionFor, t } from './checklist-core.ts'
 import { checklistFor } from './checklist.ts'
 import type { Checklist, Criterion, Lang } from './types.ts'
@@ -25,9 +26,10 @@ export const CLIP_PROMPTS: Record<string, (args: ClipPromptArgs) => string> = {
   'clip-analysis-v2': clipAnalysisV2,
   'clip-analysis-v3': clipAnalysisV3,
   'clip-analysis-v4': clipAnalysisV4,
+  'clip-analysis-v5': clipAnalysisV5,
 }
 
-export const PROMPT_VERSION = 'clip-analysis-v3'
+export const PROMPT_VERSION = 'clip-analysis-v5'
 
 /** The prompt text for one clip. The video part goes BEFORE this text in the request. */
 export function clipAnalysisPrompt(args: ClipPromptArgs, version: string = PROMPT_VERSION): string {

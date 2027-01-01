@@ -37,7 +37,7 @@ const analysisModel = () =>
 export async function analyzeClip({ blob, mimeType, spokenCode, criterion, profile, durationSec }) {
   const args = clipPromptArgs({ checklist, criteria, criterion, spokenCode, language: profile?.language })
   const norm = (raw) =>
-    normaliseAnalysis(raw, { spokenCode, criterionIds: args.criteria.map((c) => c.id), durationSec })
+    normaliseAnalysis(raw, { spokenCode, criterionIds: args.criteria.map((c) => c.id), durationSec, lookForCount: args.target.lookFor.length })
 
   if (USE_SAMPLE) {
     await new Promise((r) => setTimeout(r, 1200))

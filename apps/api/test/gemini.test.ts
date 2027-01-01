@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
+import { criteria, sampleAnalysis } from '@pos/shared'
+import { fixture } from './helpers.ts'
 import { geminiService, isRetryable, isTimeout } from '../src/services/gemini.ts'
 
 const deadline = Object.assign(
@@ -57,4 +59,29 @@ test('a busy main model is not retried while an answer is being marked', async (
     model === 'main' ? Response.json({ error: { code: 503, message: 'overloaded', status: 'UNAVAILABLE' } }, { status: 503 }) : says({ points: [] }))
   assert.deepEqual(await service.markAnswer({ question: 'Q', points: ['p'], transcript: 'a' }), { points: [] })
   assert.deepEqual(calls.map((c) => c.model), ['main', 'lite'])
+})
+
+const criterion = criteria.find((c) => c.id === 'M01.E1.PC2')!
+const point_checks = criterion.lookFor.map((_, i) => ({ point: i + 1, what: 'x', status: 'seen', start: '0:01', end: '0:04' }))
+const firstLook = { ...sampleAnalysis, gaps: [], point_checks, matches: [{ ...sampleAnalysis.matches[0]!, criterion_id: criterion.id }] }
+const clip = { bytes: fixture('chrome.mp4'), mimeType: 'video/mp4', spokenCode: '4821', criterion, language: 'en' as const, durationSec: 4 }
+const strengthOf = (a: { matches: { strength: string }[] }) => a.matches[0]!.strength
+
+test('a strong match is checked again without sound, and dropped when the picture alone does not show it', async (t) => {
+  for (const [status, strength] of [['seen', 'strong'], ['not_shown', 'partial']] as const) {
+    const answers = [says(firstLook), says({ timeline: [], point_checks: point_checks.map((p) => ({ ...p, status })) })]
+    const { calls, service } = fakeGemini(t, () => answers.shift()!)
+    assert.equal(strengthOf(await service.analyzeClip(clip)), strength)
+    assert.equal(calls.length, 2)
+    t.mock.restoreAll()
+  }
+})
+
+test('a match that is already partial costs one request, and a broken reply is asked for once more', async (t) => {
+  const partial = { ...firstLook, matches: [{ ...firstLook.matches[0]!, strength: 'partial' }] }
+  const broken = Response.json({ candidates: [{ content: { parts: [{ text: '{"timeline": [' }] } }] })
+  const answers = [broken, says(partial)]
+  const { calls, service } = fakeGemini(t, () => answers.shift()!)
+  assert.equal(strengthOf(await service.analyzeClip(clip)), 'partial')
+  assert.equal(calls.length, 2)
 })

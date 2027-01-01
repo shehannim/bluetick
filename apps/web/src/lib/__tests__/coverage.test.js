@@ -36,6 +36,14 @@ describe('coverage rule', () => {
     expect(criterionStatus(c, [{ ...forged, decision: { items: { [c]: { status: 'approved' } } } }])).toBe('covered')
   })
 
+  test('a clip filmed in the app without its spoken code stays weak until the assessor approves it', () => {
+    const silent = clip({ strength: 'strong', confidence: 0.95 }, { source: 'in-app' })
+    silent.analysis.quality.spoken_code_match = false
+    expect(criterionStatus(c, [silent])).toBe('weak')
+    expect(criterionStatus(c, [{ ...silent, decision: { items: { [c]: { status: 'approved' } } } }])).toBe('covered')
+    expect(criterionStatus(c, [{ ...silent, source: 'upload' }])).toBe('covered') // uploads have no code
+  })
+
   test('unusable clips never count', () => {
     const bad = clip({ strength: 'strong', confidence: 0.95 })
     bad.analysis.quality.usable = false

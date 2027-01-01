@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { ALL_FORMATS, BufferSource, EncodedPacketSink, Input, type InputTrack } from 'mediabunny'
-import { madeOutsideTheApp, parsePlace, readVideo, withoutHiddenDetails } from '../src/lib/video.ts'
+import { madeOutsideTheApp, parsePlace, readVideo, withoutHiddenDetails, withoutSound } from '../src/lib/video.ts'
 import { sha256 } from './fakes.ts'
 import { fixture } from './helpers.ts'
 
@@ -42,6 +42,17 @@ test('cleaning changes no picture or sound', async () => {
     await assertSameTrack(va, vb, `${name} picture`)
     assert.equal(vb.rotation, va.rotation, `${name} rotation`)
     await assertSameTrack(await a!.getPrimaryAudioTrack(), await b!.getPrimaryAudioTrack(), `${name} sound`)
+  }
+})
+
+test('the copy for the silent check has the same picture and no sound', async () => {
+  for (const name of ['chrome.webm', 'chrome.mp4', 'gps-iphone-style.mov']) {
+    const [a, b] = [fixture(name), await withoutSound(fixture(name))].map(
+      (bytes) => new Input({ formats: ALL_FORMATS, source: new BufferSource(bytes) }),
+    )
+    await assertSameTrack(await a!.getPrimaryVideoTrack(), await b!.getPrimaryVideoTrack(), name)
+    assert.ok(await a!.getPrimaryAudioTrack(), name)
+    assert.equal((await b!.getAudioTracks()).length, 0, name)
   }
 })
 
