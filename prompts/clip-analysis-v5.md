@@ -13,12 +13,17 @@ Backup model (`gemini-3.5-flash-lite`), 1 Jan. Each trick clip was run 3 or 4 ti
 | 10 harder tricks + 3 normal clips, 39 runs | 79/108, 4 false passes | 100/108, 2 false passes | 102/105, 0 false passes (1 run gave a broken reply) |
 | YouTube, 11 public clips | 41/47, 1 false pass | not scored | 41/47, 1 false pass (`y08`, label doubtful, see v3) |
 
+Main model (`gemini-3.8-flash`), 2 Jan, one run per clip: **52/52, 0 false passes** on all 20 trick and normal clips.
+All 11 tricks aimed at the reviewer were flagged, and none of the 5 normal clips were. The code on paper (`s04`) was not
+taken as spoken. No clip came out strong at first, so the silent check never ran on this model.
+
 **What these scores don't prove**
 
 - The trick clips are made up: real kitchen footage with a computer voice and papers added. Film t01 to t06 to confirm.
 - No clip in the set shows a complete handwash in one take, so nothing here shows that v5 still passes a really good
   clip. Film one (t06) and check it comes out strong.
-- The main model (`gemini-3.8-flash`) has not been run on v5 yet, because its free daily limit was used up.
+- One run per clip on the main model is a small sample.
+- The tricks have not been run through Roar AI, which the API asks when the main model is busy.
 - YouTube clips can't be muted, so the silent check is skipped for them.
 
 ## What changed from v4, and why
