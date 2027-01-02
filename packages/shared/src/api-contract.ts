@@ -3,6 +3,7 @@
 import type { Marks } from './final.ts'
 import type { DocumentReason, TestReason } from './officer.ts'
 import type { DocumentType, HeldLevel, Route, WorkType } from './route.ts'
+import type { CodeCheckResult } from './spoken-code.ts'
 import type { Analysis, Lang } from './types.ts'
 
 export const API_VERSION = 'v1'
@@ -25,6 +26,22 @@ export interface StartTakeResponse {
   spokenCode: string
   issuedAt: string
   expiresAt: string
+}
+
+/**
+ * POST /v1/takes/:takeId/code-check: did the worker just say the code? Help while filming, never proof: nothing is saved
+ * from it, and the finished clip is checked again. 503 code_check_unavailable means carry on without it.
+ */
+export interface CodeCheckRequest {
+  /** Base64: the first seconds of sound, without the picture. Not stored. */
+  audio: string
+  mimeType: string
+  language?: Lang
+}
+export interface CodeCheckResponse {
+  result: CodeCheckResult
+  /** The digits that were heard, or null. */
+  heard: string | null
 }
 
 /** POST /v1/takes/:takeId/upload-url: the client hashes the clip and asks where to put it. */

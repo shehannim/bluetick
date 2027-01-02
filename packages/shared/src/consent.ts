@@ -4,7 +4,7 @@
 import { AUTO_DELETE_ON, RETENTION_DAYS } from './retention.ts'
 import type { Lang } from './types.ts'
 
-export const CONSENT_VERSION = AUTO_DELETE_ON ? '2027-01-01-roar-ai-autodelete' : '2027-01-01-roar-ai'
+export const CONSENT_VERSION = AUTO_DELETE_ON ? '2027-01-02-code-check-autodelete' : '2027-01-02-code-check'
 
 /** users/{uid}/consents/{version}: written once by the worker, never changed (firestore.rules). */
 export interface ConsentRecord {
@@ -47,7 +47,7 @@ export const CONSENT_TEXT: Record<Lang, ConsentText> = {
       {
         id: 'ai',
         label: 'What goes to Google’s AI',
-        text: 'Your work clips and your spoken test answers go to Google Gemini, outside Sri Lanka. This is a free test version, so Google may use them to improve its products, and its reviewers may see and hear them. If Google is busy, they may reach Gemini through another company, Roar AI. It can keep the written notes and answers for up to 30 days, but not your videos or voice recordings. We don’t send your name, details, location or the test video with them.',
+        text: 'Your work clips and your spoken test answers go to Google Gemini, outside Sri Lanka. While you film, the first few seconds of sound go there straight away, to check that you said the code. This is a free test version, so Google may use them to improve its products, and its reviewers may see and hear them. If Google is busy, they may reach Gemini through another company, Roar AI. It can keep the written notes and answers for up to 30 days, but not your videos or voice recordings. We don’t send your name, details, location or the test video with them.',
       },
       {
         id: 'person',
@@ -90,7 +90,7 @@ export const CONSENT_TEXT: Record<Lang, ConsentText> = {
       {
         id: 'ai',
         label: 'Google හි AI වෙත යන දේ',
-        text: 'ඔබේ වැඩ වීඩියෝ සහ පරීක්ෂණයේදී කියන පිළිතුරු ශ්‍රී ලංකාවෙන් පිටත ඇති Google Gemini වෙත යවනු ලැබේ. මෙය නොමිලේ දෙන අත්හදා බැලීමේ සංස්කරණයක් නිසා, Google සිය නිෂ්පාදන දියුණු කිරීමට ඒවා භාවිත කළ හැකි අතර, එහි පරීක්ෂකයන්ට ඒවා නැරඹීමට සහ ඇසීමට හැකිය. Google කාර්යබහුල නම්, ඒවා Roar AI නම් වෙනත් සමාගමක් හරහා Gemini වෙත යා හැකිය. එයට ලිඛිත සටහන් සහ පිළිතුරු දින 30ක් දක්වා තබා ගත හැකි නමුත්, ඔබේ වීඩියෝ හෝ හඬ පටිගත කිරීම් තබා ගන්නේ නැත. ඒවා සමඟ ඔබේ නම, විස්තර, ස්ථානය හෝ පරීක්ෂණයේ වීඩියෝව අප යවන්නේ නැත.',
+        text: 'ඔබේ වැඩ වීඩියෝ සහ පරීක්ෂණයේදී කියන පිළිතුරු ශ්‍රී ලංකාවෙන් පිටත ඇති Google Gemini වෙත යවනු ලැබේ. ඔබ රූගත කරන අතරතුර, ඔබ කේතය කීවාදැයි බැලීමට මුල් තත්පර කිහිපයේ හඬ එවෙලේම එහි යයි. මෙය නොමිලේ දෙන අත්හදා බැලීමේ සංස්කරණයක් නිසා, Google සිය නිෂ්පාදන දියුණු කිරීමට ඒවා භාවිත කළ හැකි අතර, එහි පරීක්ෂකයන්ට ඒවා නැරඹීමට සහ ඇසීමට හැකිය. Google කාර්යබහුල නම්, ඒවා Roar AI නම් වෙනත් සමාගමක් හරහා Gemini වෙත යා හැකිය. එයට ලිඛිත සටහන් සහ පිළිතුරු දින 30ක් දක්වා තබා ගත හැකි නමුත්, ඔබේ වීඩියෝ හෝ හඬ පටිගත කිරීම් තබා ගන්නේ නැත. ඒවා සමඟ ඔබේ නම, විස්තර, ස්ථානය හෝ පරීක්ෂණයේ වීඩියෝව අප යවන්නේ නැත.',
       },
       {
         id: 'person',
@@ -133,7 +133,7 @@ export const CONSENT_TEXT: Record<Lang, ConsentText> = {
       {
         id: 'ai',
         label: 'Google-இன் AI-க்குச் செல்வது',
-        text: 'உங்கள் வேலை வீடியோக்களும் பரீட்சையில் பேசும் பதில்களும் இலங்கைக்கு வெளியே உள்ள Google Gemini-க்கு அனுப்பப்படும். இது இலவச சோதனைப் பதிப்பு என்பதால், Google தன் தயாரிப்புகளை மேம்படுத்த அவற்றைப் பயன்படுத்தலாம்; அதன் மதிப்பாய்வாளர்கள் அவற்றைப் பார்க்கலாம், கேட்கலாம். Google பரபரப்பாக இருந்தால், அவை Roar AI என்ற வேறு நிறுவனம் வழியாக Gemini-க்குச் செல்லலாம். அது எழுத்து வடிவக் குறிப்புகளையும் பதில்களையும் 30 நாட்கள் வரை வைத்திருக்கலாம்; ஆனால் உங்கள் வீடியோக்களையோ குரல் பதிவுகளையோ வைத்திருக்காது. அவற்றுடன் உங்கள் பெயர், விபரங்கள், இருப்பிடம் அல்லது பரீட்சை வீடியோவை அனுப்ப மாட்டோம்.',
+        text: 'உங்கள் வேலை வீடியோக்களும் பரீட்சையில் பேசும் பதில்களும் இலங்கைக்கு வெளியே உள்ள Google Gemini-க்கு அனுப்பப்படும். நீங்கள் வீடியோ எடுக்கும்போது, குறியீட்டைச் சொன்னீர்களா என்று பார்க்க, முதல் சில விநாடிகளின் ஒலி உடனே அங்கே செல்லும். இது இலவச சோதனைப் பதிப்பு என்பதால், Google தன் தயாரிப்புகளை மேம்படுத்த அவற்றைப் பயன்படுத்தலாம்; அதன் மதிப்பாய்வாளர்கள் அவற்றைப் பார்க்கலாம், கேட்கலாம். Google பரபரப்பாக இருந்தால், அவை Roar AI என்ற வேறு நிறுவனம் வழியாக Gemini-க்குச் செல்லலாம். அது எழுத்து வடிவக் குறிப்புகளையும் பதில்களையும் 30 நாட்கள் வரை வைத்திருக்கலாம்; ஆனால் உங்கள் வீடியோக்களையோ குரல் பதிவுகளையோ வைத்திருக்காது. அவற்றுடன் உங்கள் பெயர், விபரங்கள், இருப்பிடம் அல்லது பரீட்சை வீடியோவை அனுப்ப மாட்டோம்.',
       },
       {
         id: 'person',

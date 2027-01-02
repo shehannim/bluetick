@@ -43,7 +43,7 @@ export function setup(overrides: Partial<Deps['config']> = {}) {
   const finals = new Map<string, FinalAssessment>()
   const accessLog = new Map<string, AccessLogEntry>()
   // Tests set these to control what Gemini "hears" and how it marks.
-  const voice = { transcript: 'switch off the main switch first', mark: null as null | (() => unknown) }
+  const voice = { transcript: 'switch off the main switch first', mark: null as null | (() => unknown), digits: '' as string | null | Error }
 
   const deps: Deps = {
     auth: {
@@ -142,6 +142,11 @@ export function setup(overrides: Partial<Deps['config']> = {}) {
         geminiCalls.push(input)
         const raw = { ...sampleAnalysis, quality: { ...sampleAnalysis.quality, spoken_code_heard: input.spokenCode } }
         return { ...normaliseAnalysis(raw, { spokenCode: input.spokenCode }), _prompt: 'test' }
+      },
+      async hearCode(input) {
+        geminiCalls.push({ hearCode: { ...input, bytes: input.bytes.byteLength } })
+        if (voice.digits instanceof Error) throw voice.digits
+        return voice.digits
       },
       async retakeMessage({ reason, language }) {
         return language === 'en' ? null : `[${language}] ${reason}`

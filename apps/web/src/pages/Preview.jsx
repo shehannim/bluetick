@@ -97,7 +97,7 @@ const SAMPLE_RESULT = {
   },
   sha256: 'a3f9c2e81b7d4405e6c1f0b2d9a8e7c6', source: 'in-app', serverChecks: { hashMatches: true }, videoUrl: DUMMY_VIDEO,
 }
-const rec = (phase, result) => (lang = 'en') => <Record profile={{ language: lang }} preview={{ criterionId: REC, phase, result, video: DUMMY_VIDEO }} />
+const rec = (phase, result, codeCheck) => (lang = 'en') => <Record profile={{ language: lang }} preview={{ criterionId: REC, phase, result, codeCheck, video: DUMMY_VIDEO }} />
 
 // Portfolio: the accepted clips above plus two more, across three units.
 const PF_CLIPS = [
@@ -369,6 +369,10 @@ const SCREENS = {
   'record': { label: 'Record: brief before filming', render: rec('idle') },
   'record-cam': { label: 'Record: camera open', render: rec('preview') },
   'record-rec': { label: 'Record: recording', render: rec('recording') },
+  'record-listening': { label: 'Record: listening for the code', render: rec('recording', null, { step: 'listening' }) },
+  'record-heard': { label: 'Record: code heard', render: rec('recording', null, { step: 'heard' }) },
+  'record-wrong': { label: 'Record: wrong code', render: rec('recording', null, { step: 'wrong', heard: '4817', misses: 1 }) },
+  'record-unclear': { label: 'Record: code not heard, second time', render: rec('recording', null, { step: 'unclear', heard: null, misses: 2 }) },
   'record-checking': { label: 'Record: checking the clip', render: rec('checking') },
   'record-nocam': { label: 'Record: open in Chrome (WhatsApp, Facebook)', render: rec('nocam') },
   'record-notfound': { label: 'Record: task not found', render: (lang = 'en') => <Record profile={{ language: lang }} preview={{ criterionId: 'NONE', phase: 'idle' }} /> },

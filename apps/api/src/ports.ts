@@ -37,6 +37,8 @@ export interface Take {
   issuedAt: Date
   expiresAt: Date
   status: TakeStatus
+  /** Live code checks used while filming (CODE_CHECKS_PER_TAKE). */
+  codeChecks?: number
   sha256?: string
   sizeBytes?: number
   mimeType?: string
@@ -145,6 +147,8 @@ export interface GeminiService {
     language: Lang
     durationSec: number
   }): Promise<Analysis & { _prompt: string; _model?: string; _sample?: boolean }>
+  /** The digits said in a few seconds of sound, '' for none. It isn't told the real code. Null when there is no Gemini. */
+  hearCode(input: { bytes: Uint8Array; mimeType: string; language: Lang }): Promise<string | null>
   retakeMessage(input: { reason: string; criterion: Criterion; language: Lang }): Promise<string | null>
   /** One translation for each text, in order. Null when there is no Gemini or its reply doesn't fit. */
   translateNotes(input: { texts: string[]; language: Lang }): Promise<string[] | null>

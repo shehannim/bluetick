@@ -142,6 +142,7 @@ Errors look like `{ "error": { "code", "message" } }`. Types: `packages/shared/s
 |---|---|---|
 | `GET /healthz` | anyone | liveness and warm-up |
 | `POST /v1/takes` | worker | `{criterionId, source?}` → `{takeId, spokenCode, issuedAt, expiresAt}`. Limited per hour. |
+| `POST /v1/takes/:id/code-check` | owner | `{audio, mimeType, language}` (first 6 s of sound, not stored) → `{result: heard, wrong or unclear, heard}`. Live help while filming, never proof. Twice per take. |
 | `POST /v1/takes/:id/upload-url` | owner | `{sha256, sizeBytes, mimeType, durationSec}` → `{uploadUrl, storagePath}`. Once per take. |
 | `POST /v1/takes/:id/analyze` | owner | `{gpsArea?, language}` → `{clipDocId, analysis, sha256, serverChecks}` |
 | `GET /v1/clips/:id/playback` | owner, assessor | `{url, expiresInSec}` |
