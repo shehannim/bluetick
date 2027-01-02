@@ -1056,7 +1056,7 @@ a.row-item:active, button.row-item:active { transform: scale(0.985); background:
   padding: calc(var(--space-4) + env(safe-area-inset-top, 0px)) var(--gutter) var(--space-4);
   background: linear-gradient(180deg, rgba(14, 16, 20, 0.56) 0%, rgba(14, 16, 20, 0) 100%);
 }
-.cam-center { position: relative; z-index: 2; display: grid; place-items: center; padding: 0 var(--gutter); }
+.cam-center { position: relative; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: 0 var(--gutter); }
 .cam-bottom {
   position: relative; z-index: 2;
   display: flex; flex-direction: column; align-items: center; gap: var(--space-4);
@@ -1095,6 +1095,20 @@ a.row-item:active, button.row-item:active { transform: scale(0.985); background:
 }
 .spoken-code small { font-size: var(--text-xs); font-weight: var(--weight-bold); opacity: 0.85; }
 .spoken-code strong { font-size: var(--text-code); font-weight: var(--weight-heavy); letter-spacing: 0.22em; margin-right: -0.22em; font-variant-numeric: tabular-nums; line-height: 1; }
+
+/* The live code check: how long the phone listens, then a pop-up that says what it heard. */
+.listen-bar { align-self: stretch; height: 4px; margin-top: var(--space-2); border-radius: var(--radius-pill); background: currentColor; transform-origin: left; animation: pos-listen var(--listen, 6s) linear forwards; }
+@keyframes pos-listen { to { transform: scaleX(0); } }
+.listen-note { display: inline-flex; align-items: center; gap: var(--space-1); margin-top: var(--space-1); }
+.listen-note .spinner { width: 14px; height: 14px; border-width: 2px; }
+.code-pop {
+  display: flex; flex-direction: column; align-items: center; gap: var(--space-2); text-align: center;
+  width: min(100%, 340px); padding: var(--space-5); border-radius: var(--radius-lg);
+  background: var(--surface-raised); color: var(--text); box-shadow: var(--shadow-md);
+  animation: pos-pop var(--dur-base) var(--ease-out);
+}
+.code-pop .title { font-size: var(--text-lg); font-weight: var(--weight-heavy); }
+.code-pop .btn { margin-top: var(--space-3); min-width: 0; white-space: normal; }
 
 .rec-badge {
   display: inline-flex; align-items: center; gap: var(--space-2);
@@ -1438,7 +1452,7 @@ button.stamp:active:not(:disabled), button.timestamp:active:not(:disabled) { tra
 /* Reduced motion: entrances keep a short fade but lose their movement; the gauge fills at once.
    Kept here, after the rules it overrides (base.css loads first and would lose). */
 @media (prefers-reduced-motion: reduce) {
-  .enter, .cascade > *, .banner[role="alert"], .group-panel, .spoken-code {
+  .enter, .cascade > *, .banner[role="alert"], .group-panel, .spoken-code, .code-pop {
     animation-name: pos-fade; animation-duration: var(--dur-base); animation-timing-function: ease;
   }
   .arc-gauge line.covered, .arc-gauge line.weak { animation: none; }

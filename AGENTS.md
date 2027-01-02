@@ -17,6 +17,7 @@ npm workspaces monorepo. Read README.md → Architecture first.
 - From prompt v5, a strong match is confirmed on a copy of the clip without sound (`packages/shared/src/silent-check.ts`). Keep it: no prompt wording stopped spoken claims from passing as seen work.
 - API request/response shapes live in `packages/shared/src/api-contract.ts`. Change the route, the contract and `apps/web/src/lib/evidence.js` or `api.js` together.
 - Prompt changes: add a file in `packages/shared/src/prompt-versions/`, score it with `npm run eval`, adopt it only with a better score and 0 false passes.
+- The live code check while filming (`POST /v1/takes/:id/code-check`, `CodePopup.jsx`) only helps the worker. Never save its answer or treat it as proof: `analyze` listens to the finished clip and decides. A new code always means a new take and a recording from zero. Never put the real code in `codeCheckPrompt`. If the check can't run, filming goes on.
 - The checklist JSON (`packages/shared/src/data/cook-l4-checklist.json`) is owned by the content role. Read it through `@pos/shared` / `apps/web/src/lib/checklist.js`; don't hard-code criteria. `packages/shared/test` checks its ids and translations.
 - Personal details (name, NIC, birth date, address), document photos and the knowledge test's camera video never go to Gemini. They live in `applications`, `knowledgeAttempts` and the `private` bucket, which only the API can open.
 - `@pos/shared/knowledge` (questions and marking points) is server only. Never import it from `apps/web` or re-export it from `index.ts`.

@@ -1,5 +1,6 @@
 // One take = one recording attempt:
 //   POST /v1/takes                       server issues the spoken code and starts the clock
+//   POST /v1/takes/:id/code-check        optional, while filming: was the code heard? Help for the worker, not proof
 //   POST /v1/takes/:id/upload-url        phone sends the clip's hash, gets a one-time upload URL
 //   (phone PUTs the clip straight to Supabase Storage)
 //   POST /v1/takes/:id/analyze           server re-hashes the stored clip, reads its real type and length,
@@ -9,15 +10,20 @@ import { createHash } from 'node:crypto'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import {
+  AUDIO_MIME_TYPES,
   baseMime,
+  CODE_CHECKS_PER_TAKE,
   CODE_TTL_SECONDS,
+  compareCode,
   extFor,
   findCriterion,
   makeSpokenCode,
+  MAX_CODE_AUDIO_BYTES,
   MAX_INLINE_BYTES,
   MAX_SECONDS,
   VIDEO_MIME_TYPES,
   type AnalyzeResponse,
+  type CodeCheckResponse,
   type StartTakeResponse,
   type UploadUrlResponse,
 } from '@pos/shared'
@@ -38,6 +44,12 @@ const UploadUrl = z.object({
   sizeBytes: z.number().int().positive(),
   mimeType: z.string().min(1),
   durationSec: z.number().min(0).max(60 * 60),
+})
+
+const CodeCheck = z.object({
+  audio: z.base64().min(1),
+  mimeType: z.string().min(1).max(100),
+  language: z.enum(['en', 'si', 'ta']).default('en'),
 })
 
 const Analyze = z.object({
@@ -91,6 +103,31 @@ takeRoutes.post('/', async (c) => {
     { takeId: take.id, spokenCode: take.spokenCode, issuedAt: take.issuedAt.toISOString(), expiresAt: take.expiresAt.toISOString() },
     201,
   )
+})
+
+// The sound is not stored and the answer is not written on the take: analyze listens to the finished clip and decides.
+// A worker who got it wrong starts a new take, so a code is never swapped under a recording.
+takeRoutes.post('/:takeId/code-check', async (c) => {
+  const { store, gemini, now } = c.get('deps')
+  const body = await readBody(c.req, CodeCheck)
+  const take = await ownTake(store, c.req.param('takeId'), c.get('user').uid)
+  if (take.source !== 'in-app') throw new ApiFailure(409, 'no_code', 'This take has no code to say.')
+  if (take.status !== 'issued') throw new ApiFailure(409, 'take_used', 'This take already has an upload. Start a new take.')
+  if (now() > take.expiresAt) throw new ApiFailure(410, 'take_expired', 'This code has expired. Please record again.')
+  const mimeType = baseMime(body.mimeType)
+  if (!(AUDIO_MIME_TYPES as readonly string[]).includes(mimeType)) throw new ApiFailure(415, 'unsupported_type', `Audio type ${mimeType} is not supported.`)
+  const bytes = Buffer.from(body.audio, 'base64')
+  if (bytes.byteLength > MAX_CODE_AUDIO_BYTES) throw new ApiFailure(413, 'too_large', 'This sound is too long.')
+  const used = take.codeChecks ?? 0
+  if (used >= CODE_CHECKS_PER_TAKE) throw new ApiFailure(429, 'too_many_checks', 'This code was already checked.')
+  await store.updateTake(take.id, { codeChecks: used + 1 })
+
+  const digits = await gemini.hearCode({ bytes, mimeType, language: body.language }).catch((err) => {
+    console.error('code check failed', take.id, err)
+    return null
+  })
+  if (digits === null) throw new ApiFailure(503, 'code_check_unavailable', 'The code check is not available right now.')
+  return c.json<CodeCheckResponse>(compareCode(digits, take.spokenCode))
 })
 
 takeRoutes.post('/:takeId/upload-url', async (c) => {

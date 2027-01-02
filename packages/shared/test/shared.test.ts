@@ -8,6 +8,7 @@ import {
   clipAnalysisPrompt,
   clipAnalysisRequest,
   clipPromptArgs,
+  compareCode,
   CONSENT_TEXT,
   criteria,
   extFor,
@@ -158,4 +159,11 @@ describe('consent text', () => {
       assert.match(text.statement, /Google/, lang)
     }
   })
+})
+
+test('the live code check compares in code, and saying the code twice is fine', () => {
+  assert.deepEqual(compareCode('4 8 2 1', '4821'), { result: 'heard', heard: '4821' })
+  assert.equal(compareCode('48214821', '4821').result, 'heard')
+  assert.deepEqual(compareCode('7821', '4821'), { result: 'wrong', heard: '7821' })
+  for (const nothing of ['', null, undefined, 'none']) assert.deepEqual(compareCode(nothing, '4821'), { result: 'unclear', heard: null })
 })

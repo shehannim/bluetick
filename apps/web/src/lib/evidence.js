@@ -7,7 +7,7 @@ import { api, apiEnabled } from './api'
 import { saveClip } from './clips'
 import { analyzeClip } from './gemini'
 import { makeSpokenCode, sha256Hex } from './integrity'
-import { baseMime } from './recorder'
+import { baseMime, blobToBase64 } from './recorder'
 import { playbackUrl as supabasePlaybackUrl } from './supabase'
 
 export { apiEnabled }
@@ -25,6 +25,26 @@ export async function startTake(criterion, source = 'in-app') {
   }
   const take = await api('/takes', { method: 'POST', body: { criterionId: criterion.id, source } })
   return { ...take, source }
+}
+
+/** Longest the worker waits for the live check. A slow answer is worth less than letting them get on with the work. */
+const CODE_CHECK_WAIT_MS = 8000
+
+/**
+ * Was the code heard in the first seconds of sound? { result: 'heard' | 'wrong' | 'unclear' | 'unavailable', heard }.
+ * It never throws: when the check can't run, the worker films on and the finished clip is checked as always.
+ */
+export async function checkCode(take, { blob, mimeType }, language = 'en') {
+  const unavailable = { result: 'unavailable', heard: null }
+  if (!apiEnabled || !take?.takeId) return unavailable
+  const ask = blobToBase64(blob).then((audio) =>
+    api(`/takes/${take.takeId}/code-check`, { method: 'POST', body: { audio, mimeType: baseMime(mimeType), language } }),
+  )
+  let timer
+  const tooSlow = new Promise((resolve) => { timer = setTimeout(resolve, CODE_CHECK_WAIT_MS) })
+  const answer = await Promise.race([ask, tooSlow]).catch(() => null)
+  clearTimeout(timer)
+  return ['heard', 'wrong', 'unclear'].includes(answer?.result) ? answer : unavailable
 }
 
 /** A take can be used if it has not been uploaded yet and its code has a minute or more left. */

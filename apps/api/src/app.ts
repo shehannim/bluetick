@@ -6,7 +6,7 @@ import { cors } from 'hono/cors'
 import { HTTPException } from 'hono/http-exception'
 import { logger } from 'hono/logger'
 import { secureHeaders } from 'hono/secure-headers'
-import type { ApiError } from '@pos/shared'
+import { MAX_CODE_AUDIO_BYTES, type ApiError } from '@pos/shared'
 import { ApiFailure } from './lib/errors.ts'
 import type { AuthUser, Deps } from './ports.ts'
 import { accountRoutes } from './routes/account.ts'
@@ -36,7 +36,10 @@ export function createApp(deps: Deps, { log = false } = {}) {
     }),
   )
   // Video never passes through the API (it goes straight to storage), so bodies stay tiny.
-  app.use('*', bodyLimit({ maxSize: 64 * 1024 }))
+  // The one exception is the live code check: six seconds of sound, as base64.
+  const small = bodyLimit({ maxSize: 64 * 1024 })
+  const shortSound = bodyLimit({ maxSize: Math.ceil(MAX_CODE_AUDIO_BYTES * 1.34) + 1024 })
+  app.use('*', (c, next) => (/^\/v1\/takes\/[^/]+\/code-check$/.test(c.req.path) ? shortSound : small)(c, next))
 
   // Health check: Render's probe, and the web app's warm-up ping when it opens.
   app.get('/healthz', (c) => c.json({ ok: true, time: deps.now().toISOString() }))

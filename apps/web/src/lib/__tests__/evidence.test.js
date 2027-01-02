@@ -5,9 +5,11 @@ const api = vi.fn()
 vi.mock('../api', () => ({ api: (...a) => api(...a), apiEnabled: true }))
 vi.mock('../clips', () => ({ saveClip: vi.fn() }))
 vi.mock('../gemini', () => ({ analyzeClip: vi.fn() }))
+// Node has no FileReader.
+vi.mock('../recorder', async (original) => ({ ...(await original()), blobToBase64: async (blob) => Buffer.from(await blob.arrayBuffer()).toString('base64') }))
 vi.mock('../supabase', () => ({ playbackUrl: vi.fn() }))
 
-const { checkAndSave, playbackLinkFor, playbackUrlFor, startTake, takeUsable } = await import('../evidence')
+const { checkAndSave, checkCode, playbackLinkFor, playbackUrlFor, startTake, takeUsable } = await import('../evidence')
 
 const criterion = { id: 'M01.E1.PC1', unitId: 'M01' }
 
@@ -29,6 +31,27 @@ describe('takes', () => {
     expect(takeUsable(null)).toBe(false)
     expect(takeUsable({ used: true })).toBe(false)
     expect(takeUsable({ expiresAt: new Date(Date.now() + 30_000).toISOString() })).toBe(false)
+  })
+})
+
+describe('the live code check', () => {
+  const sound = { blob: new Blob(['sound'], { type: 'audio/webm' }), mimeType: 'audio/webm;codecs=opus' }
+
+  test('sends the sound and passes the answer on', async () => {
+    api.mockResolvedValueOnce({ result: 'wrong', heard: '4817' })
+    expect(await checkCode({ takeId: 't1' }, sound, 'si')).toEqual({ result: 'wrong', heard: '4817' })
+    expect(api).toHaveBeenCalledWith('/takes/t1/code-check', { method: 'POST', body: { audio: btoa('sound'), mimeType: 'audio/webm', language: 'si' } })
+  })
+
+  test('a failed or slow check never stops the filming', async () => {
+    api.mockRejectedValueOnce(new Error('503'))
+    expect((await checkCode({ takeId: 't1' }, sound)).result).toBe('unavailable')
+    vi.useFakeTimers()
+    api.mockReturnValueOnce(new Promise(() => {}))
+    const slow = checkCode({ takeId: 't1' }, sound)
+    await vi.advanceTimersByTimeAsync(8000)
+    expect((await slow).result).toBe('unavailable')
+    vi.useRealTimers()
   })
 })
 

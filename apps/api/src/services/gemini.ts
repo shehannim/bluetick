@@ -7,6 +7,8 @@ import {
   clipAnalysisPrompt,
   clipAnalysisRequest,
   clipPromptArgs,
+  codeCheckPrompt,
+  codeCheckSchema,
   criteria,
   LANGUAGE_NAMES,
   languageOf,
@@ -34,6 +36,8 @@ const TIMED_OUT = /504|DEADLINE_EXCEEDED|timed? ?out|aborted/i
 const errText = (err: unknown) => String((err as Error)?.message || err)
 export const isRetryable = (err: unknown) => !isTimeout(err) && RETRYABLE.test(errText(err))
 export const isTimeout = (err: unknown) => TIMED_OUT.test(errText(err)) || (err as { status?: number })?.status === 504
+/** iPhones record audio/mp4; Gemini's name for the same file is audio/m4a. */
+const geminiAudioType = (mimeType: string) => (mimeType === 'audio/mp4' ? 'audio/m4a' : mimeType)
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 async function withRetry<T>(fn: () => Promise<T>, attempts = 3): Promise<T> {
@@ -174,6 +178,23 @@ export function geminiService({
       return { ...analysis, _prompt: PROMPT_VERSION, _model: used }
     },
 
+    // The worker is standing in front of the camera, so one try only. The fallback model answers in about a second
+    // and has its own free requests, which leaves the main model's for the clips.
+    async hearCode({ bytes, mimeType, language }) {
+      if (!client) return null
+      const res = await client.models.generateContent({
+        model: fallbackModel || model,
+        contents: [
+          { role: 'user', parts: [{ inlineData: { mimeType: geminiAudioType(mimeType), data: Buffer.from(bytes).toString('base64') } }, { text: codeCheckPrompt(language) }] },
+        ],
+        // Google refuses deadlines under 10 seconds. The phone stops waiting a little earlier.
+        config: { responseMimeType: 'application/json', responseJsonSchema: codeCheckSchema, temperature: 0, httpOptions: { timeout: 10_000 } },
+      } as never)
+      const { digits } = JSON.parse(res.text || '') as { digits?: unknown }
+      if (typeof digits !== 'string') throw new Error('code check reply has no digits')
+      return digits
+    },
+
     async retakeMessage({ reason, criterion, language }) {
       if (!client || languageOf(reason) === language) return null
       const { res } = await generate({
@@ -202,8 +223,7 @@ export function geminiService({
         {
           role: 'user',
           parts: [
-            // iPhones record audio/mp4; Gemini's name for the same file is audio/m4a.
-            { inlineData: { mimeType: mimeType === 'audio/mp4' ? 'audio/m4a' : mimeType, data: Buffer.from(bytes).toString('base64') } },
+            { inlineData: { mimeType: geminiAudioType(mimeType), data: Buffer.from(bytes).toString('base64') } },
             { text: transcribePrompt({ question, language }) },
           ],
         },

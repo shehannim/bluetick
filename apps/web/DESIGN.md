@@ -98,6 +98,7 @@ Screens open scrolled to the top (`ScrollToTop` in `App.jsx`).
 | `.tabbar` (+ `.static` on `/design`) | Floating bottom navigation (worker Home); pair with `.with-tabbar` padding. |
 | `.cam-stage` > `.cam-video` `.cam-top` `.cam-center` `.cam-bottom` `.cam-prompt` `.cam-pill` | Full-screen camera. |
 | `.shutter` (+ `.recording`), `.spoken-code`, `.rec-badge` | Record button, the code to say, the timer. |
+| `.code-pop`, `.listen-bar` | The live code check over the camera: what was heard, and how long the phone listens. |
 | `.skeleton`, `.spinner`, `.empty`, `.enter`, `.cascade` | Loading, empty, entrance (`.cascade`: one staggered entrance for a screen's content). |
 | `.brandmark` > `.brand-logo` (`/logo.png`) | The logo at the top of Sign in and the desk sidebar. |
 | `.desk`, `.shell` > `.sidebar` + `.main`, `.nav-item`, `.stats`/`.stat`, `.table`, `.kbd` | Assessor desk. |
@@ -148,7 +149,7 @@ Every screen now uses the system; `legacy.css` is gone. What each one is built f
   `.action-tile`, then units as expandable rows with a `.meter`, then clips and "Send to assessor". The
   `.tabbar` (Home · Film · Portfolio) appears on Home only.
 - **Record** (`Record.jsx`). Start screen as `.screen` (instruction, why, "say the code" banner, Open camera).
-  Camera as `.cam-stage`: close and flip on top, `.rec-badge` timer, `.spoken-code` while recording,
+  Camera as `.cam-stage`: close and flip on top, `.rec-badge` timer, `.spoken-code` while recording, then `.code-pop` (heard, wrong, not heard; `CodePopup.jsx`),
   `.shutter` at the bottom. Then a checking screen and a result page (banners, `AnalysisView`, Re-take / Done).
   The in-app-browser warning is a `.banner.warning` with a copy-link button. There is no upload here: candidates must film.
 - **Assessor** (`Assessor.jsx`). `.desk` + `.shell`: sidebar with search, Pending/All `.segmented` and

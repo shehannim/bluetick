@@ -325,3 +325,59 @@ describe('POST /v1/takes/:id/analyze', () => {
     assert.equal(res.json.serverChecks.codeIssuedByServer, false)
   })
 })
+
+describe('POST /v1/takes/:id/code-check', () => {
+  const audio = Buffer.from('six seconds of sound').toString('base64')
+  async function filming() {
+    const t = setup()
+    const { json: take } = await t.call('POST', '/v1/takes', { as: 'worker', body: { criterionId: CRITERION } })
+    const check = (body: object = {}, as = 'worker') =>
+      t.call('POST', `/v1/takes/${take.takeId}/code-check`, { as, body: { audio, mimeType: 'audio/webm;codecs=opus', language: 'si', ...body } })
+    return { t, take, check }
+  }
+
+  test('says whether the code was heard, without telling Gemini the code or saving the answer', async () => {
+    const { t, take, check } = await filming()
+    t.voice.digits = take.spokenCode
+    assert.deepEqual((await check()).json, { result: 'heard', heard: take.spokenCode })
+    assert.equal(JSON.stringify(t.geminiCalls).includes(take.spokenCode), false)
+    const saved = t.takes.get(take.takeId)!
+    assert.deepEqual([saved.status, saved.spokenCode, saved.codeChecks], ['issued', take.spokenCode, 1])
+    assert.equal(t.objects.size, 0)
+  })
+
+  test('wrong digits and silence', async () => {
+    const { t, take, check } = await filming()
+    const wrong = take.spokenCode === '1357' ? '2468' : '1357'
+    t.voice.digits = wrong
+    assert.deepEqual((await check()).json, { result: 'wrong', heard: wrong })
+    t.voice.digits = ''
+    assert.deepEqual((await check()).json, { result: 'unclear', heard: null })
+    assert.equal((await check()).status, 429)
+  })
+
+  test('answers 503 when Gemini fails or is off, and the take can still be uploaded', async () => {
+    const { t, take, check } = await filming()
+    for (const digits of [new Error('503 UNAVAILABLE'), null]) {
+      t.voice.digits = digits
+      const res = await check()
+      assert.deepEqual([res.status, res.json.error.code], [503, 'code_check_unavailable'])
+    }
+    const up = await t.call('POST', `/v1/takes/${take.takeId}/upload-url`, {
+      as: 'worker', body: { sha256: sha256(clip), sizeBytes: clip.byteLength, mimeType: 'video/webm', durationSec: 42 },
+    })
+    assert.equal(up.status, 200)
+    assert.equal((await check()).status, 409) // too late: the clip is on its way
+  })
+
+  test("refuses other people's takes, other files, expired codes and long sounds", async () => {
+    const { t, check } = await filming()
+    assert.equal((await check({}, 'other')).status, 404)
+    assert.equal((await check({ mimeType: 'video/mp4' })).status, 415)
+    assert.equal((await check({ audio: 'not base64!' })).status, 400)
+    assert.equal((await check({ audio: Buffer.alloc(100 * 1024).toString('base64') })).status, 200) // over the 64 KB of other routes
+    assert.equal((await check({ audio: Buffer.alloc(300 * 1024).toString('base64') })).status, 413)
+    t.advance(16 * 60)
+    assert.equal((await check()).status, 410)
+  })
+})

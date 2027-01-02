@@ -9,6 +9,12 @@ export const VIDEO_MIME_TYPES = ['video/webm', 'video/mp4', 'video/quicktime'] a
 /** A spoken code is valid this long after the server issues it (preview + 2 min take + slack). */
 export const CODE_TTL_SECONDS = 15 * 60
 
+/** The live code check: how long the phone listens after filming starts, and how many checks one take gets (each is a Gemini request). */
+export const CODE_LISTEN_SECONDS = 6
+export const CODE_CHECKS_PER_TAKE = 2
+/** Six seconds of speech is about 25 KB; an iPhone may use a higher rate. */
+export const MAX_CODE_AUDIO_BYTES = 180 * 1024
+
 /** Gemini wants the bare container type, e.g. "video/webm", not the codec string. */
 export const baseMime = (type: string | null | undefined): string => (type || 'video/webm').split(';')[0]!.trim()
 export const extFor = (type: string | null | undefined): string => {

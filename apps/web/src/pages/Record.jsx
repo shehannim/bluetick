@@ -2,19 +2,26 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { findCriterion, instructionFor } from '../lib/checklist'
-import { checkAndSave, startTake, takeUsable } from '../lib/evidence'
-import { MAX_INLINE_BYTES, MAX_SECONDS, openCamera, startRecording, stopStream } from '../lib/recorder'
+import { apiEnabled, checkAndSave, checkCode, startTake, takeUsable } from '../lib/evidence'
+import { AUDIO_CANDIDATES, MAX_INLINE_BYTES, MAX_SECONDS, openCamera, startRecording, stopStream } from '../lib/recorder'
 import { cameraSupported, getCoarseLocation, inAppBrowser } from '../lib/integrity'
 import { errorText } from '../lib/rplText'
 import { workText } from '../lib/workText'
 import AnalysisView from '../components/AnalysisView'
 import { isManipulated } from '@pos/shared/analysis'
+import { CODE_LISTEN_SECONDS } from '@pos/shared/limits'
+import CodePopup from '../components/CodePopup'
 import Icon from '../components/Icon'
 import ListenButton from '../components/ListenButton'
 
+/** How long the "Code heard" tick stays before it clears the view of the work. */
+const HEARD_MS = 2500
+/** After this many misses the worker may film on: a noisy kitchen must not lock anyone out. */
+const MISSES_BEFORE_SKIP = 2
+
 const fmt = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 
-// `preview` (dev-only /preview/record-*): { criterionId, phase, result } to show one phase without a camera or upload.
+// `preview` (dev-only /preview/record-*): { criterionId, phase, result, codeCheck } to show one phase without a camera or upload.
 export default function Record({ profile, preview = null }) {
   const { user } = useAuth()
   const [params] = useSearchParams()
@@ -33,6 +40,10 @@ export default function Record({ profile, preview = null }) {
   // idle -> preview -> recording -> checking -> result | error
   const [phase, setPhase] = useState(preview?.phase || 'idle')
   const [code, setCode] = useState(preview ? '4821' : '')
+  // The live code check: { step, heard, misses }. step: off | listening | checking | heard | hidden | wrong | unclear
+  const [codeCheck, setCodeCheck] = useState(preview?.codeCheck || { step: 'off' })
+  const runRef = useRef(null) // the recording going on now: { dropped, asking, out }
+  const missesRef = useRef(0)
   const [secs, setSecs] = useState(preview ? 42 : 0)
   const [result, setResult] = useState(preview?.result || null)
   const [error, setError] = useState('')
@@ -40,7 +51,10 @@ export default function Record({ profile, preview = null }) {
   const [takeReady, setTakeReady] = useState(!!preview)
   const [copied, setCopied] = useState(false)
 
-  useEffect(() => () => stopStream(streamRef.current), [])
+  useEffect(() => () => {
+    if (runRef.current) runRef.current.closed = true
+    stopStream(streamRef.current)
+  }, [])
   // Free the local playback copy of a take when it is replaced or the screen closes.
   const videoUrl = result?.videoUrl
   useEffect(() => () => { if (videoUrl?.startsWith('blob:')) URL.revokeObjectURL(videoUrl) }, [videoUrl])
@@ -123,6 +137,7 @@ export default function Record({ profile, preview = null }) {
   async function openPreview(mode = facing) {
     if (preview) return setPhase('preview')
     setError('')
+    missesRef.current = 0
     try {
       stopStream(streamRef.current)
       const stream = await openCamera(mode)
@@ -159,9 +174,73 @@ export default function Record({ profile, preview = null }) {
     const take = takeRef.current
     setCode(take.spokenCode)
     setSecs(0)
+    const run = {}
+    runRef.current = run
     recRef.current = startRecording(streamRef.current, { onTick: setSecs })
     setPhase('recording')
-    recRef.current.done.then((out) => finish(out, take)).catch((e) => fail(e))
+    recRef.current.done.then((out) => {
+      if (run.dropped) return
+      if (run.asking) run.out = out // time ran out behind the pop-up: wait for the worker's choice
+      else finish(out, take)
+    }).catch((e) => run.dropped || fail(e))
+    listenForCode(run, take)
+  }
+
+  // Listens to the first seconds of the same microphone, beside the recording, and tells the worker whether the
+  // code was heard. Only help: if it can't run, the code stays on the screen and the clip is checked as always.
+  async function listenForCode(run, take) {
+    if (!apiEnabled) return setCodeCheck({ step: 'off' })
+    const current = () => runRef.current === run && !run.closed && !run.stopped
+    try {
+      const mic = new MediaStream(streamRef.current.getAudioTracks())
+      const sound = startRecording(mic, { maxSeconds: CODE_LISTEN_SECONDS, candidates: AUDIO_CANDIDATES })
+      run.stopListening = sound.stop
+      setCodeCheck({ step: 'listening' })
+      const out = await sound.done
+      if (!current()) return
+      setCodeCheck({ step: 'checking' })
+      const { result, heard } = await checkCode(take, out, lang)
+      if (!current()) return
+      if (result === 'heard') {
+        missesRef.current = 0
+        setCodeCheck({ step: 'heard' })
+        setTimeout(() => current() && setCodeCheck({ step: 'hidden' }), HEARD_MS)
+      } else if (result === 'unavailable') {
+        setCodeCheck({ step: 'off' })
+      } else {
+        run.asking = true
+        missesRef.current += 1
+        setCodeCheck({ step: result, heard, misses: missesRef.current })
+      }
+    } catch {
+      if (current()) setCodeCheck({ step: 'off' })
+    }
+  }
+
+  // A new code means a new take and a recording from zero, so the wrong code is never in the clip that is sent.
+  function tryNewCode() {
+    if (preview) return setCodeCheck({ step: 'listening' })
+    runRef.current.dropped = true
+    recRef.current.stop()
+    takeRef.current = null
+    setPhase('preview')
+    setCodeCheck({ step: 'off' })
+    begin()
+  }
+
+  function keepFilming() {
+    setCodeCheck({ step: 'hidden' })
+    const run = runRef.current
+    if (!run) return
+    run.asking = false
+    if (run.out) finish(run.out, takeRef.current)
+  }
+
+  function stopFilming() {
+    if (preview) return
+    runRef.current.stopped = true
+    runRef.current.stopListening?.()
+    recRef.current.stop()
   }
 
   async function finish({ blob, mimeType, durationSec }, take) {
@@ -208,6 +287,7 @@ export default function Record({ profile, preview = null }) {
   // The main button is what the worker should do next: film again when this clip shows nothing usable.
   const filmFirst = !usable || (!match && !isManipulated(result?.analysis))
   const filmAgain = () => { setResult(null); openPreview() }
+  const askingCode = phase === 'recording' && ['wrong', 'unclear'].includes(codeCheck.step)
 
   return (
     <>
@@ -238,10 +318,13 @@ export default function Record({ profile, preview = null }) {
 
             <div className="cam-center">
               {phase === 'recording' && (
-                <div className="spoken-code">
-                  <small>{x.sayThisCode}</small>
-                  <strong>{code}</strong>
-                </div>
+                <CodePopup
+                  {...codeCheck}
+                  code={code}
+                  x={x}
+                  onNewCode={tryNewCode}
+                  onKeep={codeCheck.misses >= MISSES_BEFORE_SKIP ? keepFilming : null}
+                />
               )}
             </div>
 
@@ -250,8 +333,8 @@ export default function Record({ profile, preview = null }) {
               <button
                 type="button"
                 className={phase === 'recording' ? 'shutter recording' : 'shutter'}
-                onClick={phase === 'recording' ? () => recRef.current.stop() : begin}
-                disabled={phase === 'preview' && !takeReady}
+                onClick={phase === 'recording' ? stopFilming : begin}
+                disabled={askingCode || (phase === 'preview' && !takeReady)}
                 aria-label={phase === 'recording' ? x.stop : x.start}
               />
             </div>
